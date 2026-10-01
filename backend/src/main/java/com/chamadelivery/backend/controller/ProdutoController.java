@@ -1,5 +1,6 @@
 package com.chamadelivery.backend.controller;
 
+import com.chamadelivery.backend.dto.ProdutoRequestDTO;
 import com.chamadelivery.backend.model.Produto;
 import com.chamadelivery.backend.service.ProdutoService;
 import org.springframework.web.bind.annotation.*;
@@ -17,8 +18,8 @@ public class ProdutoController {
     }
 
     @PostMapping
-    public Produto salvar(@RequestBody Produto produto){
-        return produtoService.salvar(produto);
+    public Produto salvar(@RequestBody ProdutoRequestDTO dto){
+        return produtoService.salvar(dto);
     }
 
     @GetMapping
