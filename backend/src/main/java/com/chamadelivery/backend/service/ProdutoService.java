@@ -1,8 +1,13 @@
 package com.chamadelivery.backend.service;
 
+import com.chamadelivery.backend.dto.ProdutoRequestDTO;
+import com.chamadelivery.backend.model.Categoria;
 import com.chamadelivery.backend.model.Produto;
+import com.chamadelivery.backend.repository.CategoriaRepository;
 import com.chamadelivery.backend.repository.ProdutoRepository;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 
@@ -10,16 +15,39 @@ import java.util.List;
 public class ProdutoService{
 
     private final ProdutoRepository produtoRepository;
+    private final CategoriaRepository categoriaRepository;
 
-    public ProdutoService(ProdutoRepository produtoRepository){
+
+    public ProdutoService(ProdutoRepository produtoRepository, CategoriaRepository categoriaRepository){
         this.produtoRepository = produtoRepository;
+        this.categoriaRepository = categoriaRepository;
     }
 
-    public Produto salvar(Produto produto){
+    public Produto salvar(ProdutoRequestDTO dto){
+        Categoria categoria = categoriaRepository
+                .findById(dto.getCategoriaId())
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Categoria não encontrada"
+                        )
+                );
+
+        Produto produto = new Produto();
+
+        produto.setNome(dto.getNome());
+        produto.setDescricao(dto.getDescricao());
+        produto.setPreco(dto.getPreco());
+        produto.setEstoque(dto.getEstoque());
+        produto.setImagemUrl(dto.getImagemUrl());
+        produto.setAtivo(dto.getAtivo());
+        produto.setCategoria(categoria);
+
         return produtoRepository.save(produto);
     }
 
     public List<Produto> listarTodos(){
         return produtoRepository.findAll();
     }
+
 }
