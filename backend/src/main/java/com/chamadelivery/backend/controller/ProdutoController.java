@@ -26,4 +26,20 @@ public class ProdutoController {
     public List<Produto> listarTodos(){
         return produtoService.listarTodos();
     }
+
+    @GetMapping("/{id}")
+    public Produto buscarPorId(@PathVariable Long id){
+        return produtoService.buscarPorId(id);
+    }
+
+    @PutMapping("/{id}")
+    public Produto atualizar(@PathVariable Long id, @RequestBody ProdutoRequestDTO dto){
+        return produtoService.atualizar(id, dto);
+    }
+
+    @PatchMapping("/{id}/desativar")
+    public Produto desativer(@PathVariable Long id){
+        return produtoService.desativar(id);
+    }
+
 }

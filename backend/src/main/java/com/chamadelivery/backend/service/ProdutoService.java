@@ -46,8 +46,59 @@ public class ProdutoService{
         return produtoRepository.save(produto);
     }
 
+    public Produto buscarPorId(Long id){
+        return produtoRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Produto nao encontrado"
+                        )
+        );
+
+    }
+
+    public Produto atualizar(Long id, ProdutoRequestDTO dto){
+        Produto produto = produtoRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "O produto nao encontrado"
+                        )
+                );
+
+        Categoria categoria = categoriaRepository.findById(dto.getCategoriaId())
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Categoria nao foi encontrada"
+                        )
+                );
+        produto.setNome(dto.getNome());
+        produto.setDescricao(dto.getDescricao());
+        produto.setPreco(dto.getPreco());
+        produto.setEstoque(dto.getEstoque());
+        produto.setImagemUrl(dto.getImagemUrl());
+        produto.setAtivo(dto.getAtivo());
+        produto.setCategoria(categoria);
+
+        return produtoRepository.save(produto);
+    }
+
+    public Produto desativar(Long id){
+        Produto produto = produtoRepository.findById(id)
+                .orElseThrow(()->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Produto nao encontrado")
+                );
+        produto.setAtivo(false);
+
+        return produtoRepository.save(produto);
+    }
+
     public List<Produto> listarTodos(){
-        return produtoRepository.findAll();
+
+        return produtoRepository.findByAtivoTrue();
     }
 
 }
