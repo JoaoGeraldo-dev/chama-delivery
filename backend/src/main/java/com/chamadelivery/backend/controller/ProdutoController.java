@@ -42,4 +42,16 @@ public class ProdutoController {
         return produtoService.desativar(id);
     }
 
+    @PatchMapping("/{id}/estoque/adicionar")
+      public Produto adicionarEstoque(@PathVariable Long id, @RequestParam Integer quantidade){
+        return produtoService.adicionarEstoque(id, quantidade);
+    }
+
+    @PatchMapping("/{id}/estoque/remover")
+    public Produto removerEstoque(@PathVariable Long id, @RequestParam Integer quantidade){
+        return produtoService.removerEstoque(id, quantidade);
+    }
+
+
+
 }

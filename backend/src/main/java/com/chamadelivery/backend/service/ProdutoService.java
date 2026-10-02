@@ -5,6 +5,7 @@ import com.chamadelivery.backend.model.Categoria;
 import com.chamadelivery.backend.model.Produto;
 import com.chamadelivery.backend.repository.CategoriaRepository;
 import com.chamadelivery.backend.repository.ProdutoRepository;
+import jakarta.validation.constraints.Null;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
@@ -99,6 +100,53 @@ public class ProdutoService{
     public List<Produto> listarTodos(){
 
         return produtoRepository.findByAtivoTrue();
+    }
+
+    public Produto adicionarEstoque(Long id, Integer quantidade){
+        Produto produto = produtoRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "produto nao encontrado"
+                        )
+                );
+
+        if(quantidade == null || quantidade <= 0){
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Quantidade deve ser maior que zero"
+            );
+        }
+
+        produto.setEstoque(produto.getEstoque() + quantidade);
+        return produtoRepository.save(produto);
+    }
+
+    public Produto removerEstoque(Long id, Integer quantidade){
+        Produto produto = produtoRepository.findById(id)
+                .orElseThrow(()->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Produto não encontrado"
+                        )
+                );
+        if(quantidade == null || quantidade <= 0){
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Quantidade precisa ser maior que 0"
+            );
+        }
+
+        if(produto.getEstoque() < quantidade){
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST,
+                    "Estoque insuficiente"
+            );
+        }
+
+        produto.setEstoque(produto.getEstoque() - quantidade);
+
+        return produtoRepository.save(produto);
     }
 
 }
