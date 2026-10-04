@@ -1,5 +1,7 @@
 package com.chamadelivery.backend.service;
 
+import com.chamadelivery.backend.dto.LoginRequestDTO;
+import com.chamadelivery.backend.dto.LoginResponseDTO;
 import com.chamadelivery.backend.dto.UsuarioRequestDTO;
 import com.chamadelivery.backend.dto.UsuarioResponseDTO;
 import com.chamadelivery.backend.model.Role;
@@ -45,8 +47,61 @@ public class UsuarioService {
                     usuarioSalvo.getEmail(),
                     usuarioSalvo.getRole()
             );
+        }
+
+        public Usuario buscarPorId(Long id){
+        return usuarioRepository.findById(id)
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Usuario não encontrado"
+                        )
+                );
+
     }
 
+    public UsuarioResponseDTO buscarResponsePorId(Long id){
+        Usuario usuario = buscarPorId(id);
+
+        return new UsuarioResponseDTO(
+                usuario.getId(),
+                usuario.getNome(),
+                usuario.getEmail(),
+                usuario.getRole()
+        );
+    }
+
+    public LoginResponseDTO login(LoginRequestDTO dto){
+
+        Usuario usuario = usuarioRepository.findByEmail(dto.getEmail())
+                .orElseThrow(() ->
+                        new ResponseStatusException(
+                                HttpStatus.NOT_FOUND,
+                                "Email ou senha invalidos"
+                        )
+                );
+
+        Boolean senhaCorreta = passwordEncoder.matches(
+                dto.getSenha(),
+                usuario.getSenha()
+        );
+
+        if (!senhaCorreta){
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
+                    "Email ou senha invalidos"
+            );
         }
+        return new LoginResponseDTO(
+                usuario.getId(),
+                usuario.getNome(),
+                usuario.getEmail(),
+                usuario.getRole()
+
+        );
+
+    }
+
+}
 
 
