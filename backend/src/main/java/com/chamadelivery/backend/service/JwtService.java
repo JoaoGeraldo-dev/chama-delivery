@@ -14,8 +14,8 @@ public class JwtService {
 
     private final JwtEncoder jwtEncoder;
 
-    public JwtService (JwtEncoder jwtEnconcer){
-        this.jwtEncoder = jwtEnconcer;
+    public JwtService (JwtEncoder jwtEncoder){
+        this.jwtEncoder = jwtEncoder;
     }
 
     public String gerarToken(Usuario usuario){

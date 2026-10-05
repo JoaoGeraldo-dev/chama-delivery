@@ -17,10 +17,12 @@ public class UsuarioService {
 
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
+    private final JwtService jwtService;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder){
+    public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder, JwtService jwtService){
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
+        this.jwtService = jwtService;
     }
 
     public UsuarioResponseDTO cadastrar(UsuarioRequestDTO dto){
@@ -84,6 +86,7 @@ public class UsuarioService {
         Boolean senhaCorreta = passwordEncoder.matches(
                 dto.getSenha(),
                 usuario.getSenha()
+
         );
 
         if (!senhaCorreta){
@@ -92,7 +95,10 @@ public class UsuarioService {
                     "Email ou senha invalidos"
             );
         }
+        String token = jwtService.gerarToken(usuario);
+
         return new LoginResponseDTO(
+                token,
                 usuario.getId(),
                 usuario.getNome(),
                 usuario.getEmail(),
