@@ -3,40 +3,94 @@ package com.chamadelivery.backend.config;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
+import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 
 @Configuration
 public class SecurityConfig {
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception{
+    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
 
         http
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
+
+                        // Cadastro e login são públicos
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/usuarios",
                                 "/usuarios/login"
                         ).permitAll()
+
+                        // Usuário autenticado pode consultar
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/produtos/**",
+                                "/categorias/**"
+                        ).authenticated()
+
+                        // Somente ADMIN pode criar
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/produtos/**",
+                                "/categorias/**"
+                        ).hasRole("ADMIN")
+
+                        // Somente ADMIN pode editar
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/produtos/**",
+                                "/categorias/**"
+                        ).hasRole("ADMIN")
+
+                        // Somente ADMIN pode alterar/desativar/estoque
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/produtos/**",
+                                "/categorias/**"
+                        ).hasRole("ADMIN")
+
+                        // Qualquer outra rota exige login
                         .anyRequest().authenticated()
                 )
                 .oauth2ResourceServer(oauth2 -> oauth2
-                        .jwt(Customizer.withDefaults())
+                        .jwt(jwt -> jwt
+                                .jwtAuthenticationConverter(jwtAuthenticationConverter())
+                        )
                 );
 
-            return http.build();
-
+        return http.build();
     }
 
     @Bean
         public PasswordEncoder passwordEncoder(){
         return new BCryptPasswordEncoder();
     }
+
+    @Bean
+    public JwtAuthenticationConverter jwtAuthenticationConverter() {
+
+        JwtGrantedAuthoritiesConverter grantedAuthoritiesConverter =
+                new JwtGrantedAuthoritiesConverter();
+
+        grantedAuthoritiesConverter.setAuthoritiesClaimName("role");
+        grantedAuthoritiesConverter.setAuthorityPrefix("ROLE_");
+
+        JwtAuthenticationConverter jwtAuthenticationConverter =
+                new JwtAuthenticationConverter();
+
+        jwtAuthenticationConverter.setJwtGrantedAuthoritiesConverter(
+                grantedAuthoritiesConverter
+        );
+
+        return jwtAuthenticationConverter;
+    }
+
 
 
 }
