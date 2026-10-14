@@ -5,6 +5,9 @@ import com.chamadelivery.backend.dto.PedidoResponseDTO;
 import com.chamadelivery.backend.service.PedidoService;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import java.util.List;
+
+
 
 @RestController
 @RequestMapping("/pedidos")
@@ -21,5 +24,13 @@ public class PedidoController {
 
         return pedidoService.criar(email, dto);
     }
+
+    @GetMapping
+    public List<PedidoResponseDTO> listarMeusPedidos(Authentication authentication){
+        String email = authentication.getName();
+
+        return pedidoService.listarMeusPedidos(email);
+    }
+
 }
 
