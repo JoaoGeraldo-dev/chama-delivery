@@ -1,0 +1,8 @@
+name: Chama Delivery - Local
+values:
+  - key: baseUrl
+    value: ''
+  - key: tokenADM
+    value: ''
+  - key: tokenCliente
+    value: ''

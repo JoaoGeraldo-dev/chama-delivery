@@ -1,0 +1,27 @@
+$kind: http-request
+name: http://localhost:8081/usuarios/login
+description: ""
+url: http://localhost:8081/usuarios/login
+method: POST
+body:
+  type: json
+  content: ""
+auth:
+  type: bearer
+  credentials:
+    token: "{{tokenADM}}"
+scripts:
+  - type: afterResponse
+    code: "const resposta = pm.response.json();\r
+
+      \r
+
+      if (pm.response.code === 200 && resposta.token) {\r
+
+      \    pm.environment.set(\"tokenCliente\", resposta.token);\r
+
+      \    console.log(\"Token salvo automaticamente!\");\r
+
+      }   "
+    language: text/javascript
+order: 1000
