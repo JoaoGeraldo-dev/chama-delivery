@@ -1,165 +1,119 @@
 package com.chamadelivery.backend.service;
-
-import com.chamadelivery.backend.repository.PedidoRepository;
-import com.chamadelivery.backend.repository.ProdutoRepository;
-import com.chamadelivery.backend.repository.UsuarioRepository;
-import org.springframework.stereotype.Service;
-import com.chamadelivery.backend.dto.ItemPedidoRequestDTO;
-import com.chamadelivery.backend.dto.ItemPedidoResponseDTO;
-import com.chamadelivery.backend.dto.PedidoRequestDTO;
-import com.chamadelivery.backend.dto.PedidoResponseDTO;
-import com.chamadelivery.backend.model.ItemPedido;
-import com.chamadelivery.backend.model.Pedido;
-import com.chamadelivery.backend.model.PedidoStatus;
-import com.chamadelivery.backend.model.Produto;
-import com.chamadelivery.backend.model.Usuario;
+import com.chamadelivery.backend.repository.*;
+import com.chamadelivery.backend.dto.*;
+import com.chamadelivery.backend.model.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 @Service
 public class PedidoService {
-
-    private final PedidoRepository pedidoRepository;
-    private final ProdutoRepository produtoRepository;
-    private final UsuarioRepository usuarioRepository;
-
-    public PedidoService(
-            PedidoRepository pedidoRepository,
-            ProdutoRepository produtoRepository,
-            UsuarioRepository usuarioRepository
-    ) {
-        this.pedidoRepository = pedidoRepository;
-        this.produtoRepository = produtoRepository;
-        this.usuarioRepository = usuarioRepository;
+    private final PedidoRepository pedidos;
+    private final ProdutoRepository produtos;
+    private final UsuarioRepository usuarios;
+    public PedidoService(PedidoRepository pedidos, ProdutoRepository produtos, UsuarioRepository usuarios) {
+        this.pedidos = pedidos; this.produtos = produtos; this.usuarios = usuarios;
     }
-
+    private Usuario usuarioPorEmail(String email) {
+        return usuarios.findByEmail(email).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado"));
+    }
+    private Pedido pedidoPorId(Long id) {
+        return pedidos.findById(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+    }
+    private PedidoResponseDTO resposta(Pedido pedido) {
+        List<ItemPedidoResponseDTO> itens = pedido.getItens().stream()
+                .map(i -> new ItemPedidoResponseDTO(i.getId(), i.getProduto().getId(), i.getProduto().getNome(), i.getQuantidade(), i.getPrecoUnitario()))
+                .toList();
+        return new PedidoResponseDTO(pedido.getId(), pedido.getStatus(), pedido.getDataCriacao(), pedido.getTotal(), itens);
+    }
     @Transactional
-    public PedidoResponseDTO criar(String email, PedidoRequestDTO dto){
-
-        Usuario usuario = usuarioRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "usuario não encontrado"
-                        )
-                );
-
+    public PedidoResponseDTO criar(String email, PedidoRequestDTO dto) {
+        Usuario usuario = usuarioPorEmail(email);
+        if (dto == null || dto.getItens() == null || dto.getItens().isEmpty())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido precisa de itens");
+        // Consolidar produtos repetidos antes de descontar estoque; ordenar locks evita deadlocks simples.
+        Map<Long, Integer> quantidades = new TreeMap<>();
+        for (ItemPedidoRequestDTO item : dto.getItens()) {
+            if (item == null || item.getProdutoId() == null || item.getQuantidade() == null || item.getQuantidade() <= 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Produto e quantidade positiva são obrigatórios");
+            try { quantidades.merge(item.getProdutoId(), item.getQuantidade(), Math::addExact); }
+            catch (ArithmeticException ex) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantidade inválida"); }
+        }
         Pedido pedido = new Pedido();
-
         pedido.setUsuario(usuario);
         pedido.setStatus(PedidoStatus.PENDENTE);
         pedido.setDataCriacao(LocalDateTime.now());
-        pedido.setTotal(BigDecimal.ZERO);
-
         List<ItemPedido> itens = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
-
-        for(ItemPedidoRequestDTO itemDTO : dto.getItens()){
-            Produto produto = produtoRepository.findById(itemDTO.getProdutoId())
-                    .orElseThrow(()->
-                            new ResponseStatusException(
-                                    HttpStatus.NOT_FOUND,
-                                    "Produto não encontrado"
-                            )
-                    );
-            if(!produto.getAtivo()){
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Produto esta desativado"
-                );
-            }
-            if(itemDTO.getQuantidade() == null || itemDTO.getQuantidade() <= 0){
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Quantidade inválida"
-                );
-            }
-            if(produto.getEstoque() < itemDTO.getQuantidade()){
-                throw new ResponseStatusException(
-                        HttpStatus.BAD_REQUEST,
-                        "Estoque insuficiente para o produto: " + produto.getNome()
-                );
-            }
-
-            ItemPedido itemPedido = new ItemPedido();
-
-            itemPedido.setPedido(pedido);
-            itemPedido.setProduto(produto);
-            itemPedido.setQuantidade(itemDTO.getQuantidade());
-            itemPedido.setPrecoUnitario(produto.getPreco());
-
-            itens.add(itemPedido);
-
-            BigDecimal subtotal = produto.getPreco()
-                    .multiply(BigDecimal.valueOf(itemDTO.getQuantidade()));
-            total = total.add(subtotal);
-
-            produto.setEstoque(
-                    produto.getEstoque() - itemDTO.getQuantidade()
-            );
+        for (var entrada : quantidades.entrySet()) {
+            Produto produto = produtos.findByIdForUpdate(entrada.getKey()).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+            int quantidade = entrada.getValue();
+            if (!Boolean.TRUE.equals(produto.getAtivo()) || produto.getPreco() == null || produto.getPreco().signum() < 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Produto indisponível");
+            if (produto.getEstoque() == null || produto.getEstoque() < quantidade)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estoque insuficiente: " + produto.getNome());
+            ItemPedido item = new ItemPedido();
+            item.setPedido(pedido); item.setProduto(produto);
+            item.setQuantidade(quantidade); item.setPrecoUnitario(produto.getPreco());
+            itens.add(item);
+            total = total.add(produto.getPreco().multiply(BigDecimal.valueOf(quantidade)));
+            produto.setEstoque(produto.getEstoque() - quantidade);
         }
-        pedido.setItens(itens);
-        pedido.setTotal(total);
-
-        Pedido pedidoSalvo = pedidoRepository.save(pedido);
-
-        List<ItemPedidoResponseDTO> itensResponse = pedidoSalvo.getItens()
-                .stream()
-                .map(item -> new ItemPedidoResponseDTO(
-                        item.getId(),
-                        item.getProduto().getId(),
-                        item.getProduto().getNome(),
-                        item.getQuantidade(),
-                        item.getPrecoUnitario()
-                ))
-                .toList();
-
-        return new PedidoResponseDTO(
-                pedidoSalvo.getId(),
-                pedidoSalvo.getStatus(),
-                pedidoSalvo.getDataCriacao(),
-                pedidoSalvo.getTotal(),
-                itensResponse
-        );
+        pedido.setItens(itens); pedido.setTotal(total);
+        return resposta(pedidos.saveAndFlush(pedido));
     }
-
+    @Transactional(readOnly = true)
     public List<PedidoResponseDTO> listarMeusPedidos(String email) {
-
-        Usuario usuario = usuarioRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Usuario não encontrado"
-                        )
-                );
-
-        return pedidoRepository.findByUsuarioId(usuario.getId())
-                .stream()
-                .map(pedido -> {
-
-                    List<ItemPedidoResponseDTO> itensResponse = pedido.getItens()
-                            .stream()
-                            .map(item -> new ItemPedidoResponseDTO(
-                                    item.getId(),
-                                    item.getProduto().getId(),
-                                    item.getProduto().getNome(),
-                                    item.getQuantidade(),
-                                    item.getPrecoUnitario()
-                            ))
-                            .toList();
-
-                    return new PedidoResponseDTO(
-                            pedido.getId(),
-                            pedido.getStatus(),
-                            pedido.getDataCriacao(),
-                            pedido.getTotal(),
-                            itensResponse
-                    );
-                })
-                .toList();
+        return pedidos.findByUsuarioIdOrderByDataCriacaoDesc(usuarioPorEmail(email).getId())
+                .stream().map(this::resposta).toList();
+    }
+    @Transactional(readOnly = true)
+    public PedidoResponseDTO buscarPorId(Long id, String email, boolean admin) {
+        Pedido pedido = pedidoPorId(id);
+        if (!admin && !pedido.getUsuario().getEmail().equals(email))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado");
+        return resposta(pedido);
+    }
+    @Transactional(readOnly = true)
+    public List<PedidoResponseDTO> listarTodos() {
+        return pedidos.findAllByOrderByDataCriacaoDesc().stream().map(this::resposta).toList();
+    }
+    @Transactional
+    public PedidoResponseDTO atualizarStatus(Long id, PedidoStatus destino) {
+        Pedido pedido = pedidos.findByIdForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        PedidoStatus atual = pedido.getStatus();
+        if (atual == destino) return resposta(pedido);
+        if (atual == PedidoStatus.ENTREGUE || atual == PedidoStatus.CANCELADO)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Pedido finalizado não pode mudar de status");
+        if (destino == PedidoStatus.CANCELADO) {
+            // Repõe estoque uma única vez; status CANCELADO impede cancelamento repetido.
+            Map<Long,Integer> devolver = pedido.getItens().stream().collect(Collectors.toMap(
+                i -> i.getProduto().getId(), ItemPedido::getQuantidade, Integer::sum));
+            for (var e : new TreeMap<>(devolver).entrySet()) {
+                Produto produto = produtos.findByIdForUpdate(e.getKey()).orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto do pedido não encontrado"));
+                produto.setEstoque(Math.addExact(produto.getEstoque(), e.getValue()));
+            }
+        } else {
+            PedidoStatus esperado = switch (atual) {
+                case PENDENTE -> PedidoStatus.CONFIRMADO;
+                case CONFIRMADO -> PedidoStatus.EM_PREPARO;
+                case EM_PREPARO -> PedidoStatus.SAIU_PARA_ENTREGA;
+                case SAIU_PARA_ENTREGA -> PedidoStatus.ENTREGUE;
+                default -> null;
+            };
+            if (destino != esperado)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Transição de status inválida");
+        }
+        pedido.setStatus(destino);
+        return resposta(pedidos.saveAndFlush(pedido));
     }
 }

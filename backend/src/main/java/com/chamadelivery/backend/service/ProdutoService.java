@@ -5,9 +5,9 @@ import com.chamadelivery.backend.model.Categoria;
 import com.chamadelivery.backend.model.Produto;
 import com.chamadelivery.backend.repository.CategoriaRepository;
 import com.chamadelivery.backend.repository.ProdutoRepository;
-import jakarta.validation.constraints.Null;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -25,6 +25,7 @@ public class ProdutoService{
     }
 
     public Produto salvar(ProdutoRequestDTO dto){
+        validarProduto(dto);
         Categoria categoria = categoriaRepository
                 .findById(dto.getCategoriaId())
                 .orElseThrow(() ->
@@ -41,12 +42,19 @@ public class ProdutoService{
         produto.setPreco(dto.getPreco());
         produto.setEstoque(dto.getEstoque());
         produto.setImagemUrl(dto.getImagemUrl());
-        produto.setAtivo(dto.getAtivo());
+        produto.setAtivo(dto.getAtivo() == null ? true : dto.getAtivo());
         produto.setCategoria(categoria);
 
         return produtoRepository.save(produto);
     }
 
+    private void validarProduto(ProdutoRequestDTO dto) {
+        if (dto == null || dto.getCategoriaId() == null || dto.getNome() == null || dto.getNome().isBlank()
+                || dto.getPreco() == null || dto.getPreco().signum() < 0
+                || dto.getEstoque() == null || dto.getEstoque() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados de produto inválidos");
+        }
+    }
     public Produto buscarPorId(Long id){
         return produtoRepository.findById(id)
                 .orElseThrow(() ->
@@ -59,6 +67,7 @@ public class ProdutoService{
     }
 
     public Produto atualizar(Long id, ProdutoRequestDTO dto){
+        validarProduto(dto);
         Produto produto = produtoRepository.findById(id)
                 .orElseThrow(() ->
                         new ResponseStatusException(
@@ -79,7 +88,7 @@ public class ProdutoService{
         produto.setPreco(dto.getPreco());
         produto.setEstoque(dto.getEstoque());
         produto.setImagemUrl(dto.getImagemUrl());
-        produto.setAtivo(dto.getAtivo());
+        if (dto.getAtivo() != null) produto.setAtivo(dto.getAtivo());
         produto.setCategoria(categoria);
 
         return produtoRepository.save(produto);
@@ -102,8 +111,9 @@ public class ProdutoService{
         return produtoRepository.findByAtivoTrue();
     }
 
+    @Transactional
     public Produto adicionarEstoque(Long id, Integer quantidade){
-        Produto produto = produtoRepository.findById(id)
+        Produto produto = produtoRepository.findByIdForUpdate(id)
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -122,8 +132,9 @@ public class ProdutoService{
         return produtoRepository.save(produto);
     }
 
+    @Transactional
     public Produto removerEstoque(Long id, Integer quantidade){
-        Produto produto = produtoRepository.findById(id)
+        Produto produto = produtoRepository.findByIdForUpdate(id)
                 .orElseThrow(()->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,

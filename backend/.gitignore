@@ -31,3 +31,7 @@ build/
 
 ### VS Code ###
 .vscode/
+
+# Segredos locais (nunca enviar para o GitHub)
+/src/main/resources/application.properties
+.env

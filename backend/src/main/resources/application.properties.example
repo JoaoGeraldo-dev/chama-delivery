@@ -1,0 +1,11 @@
+# Exemplo seguro; NÃO é um arquivo pronto para produção.
+# Copie só se você realmente precisar criar application.properties (que não deve ir para Git).
+spring.application.name=backend
+server.port=8081
+spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/chama_delivery}
+spring.datasource.username=${DB_USER:root}
+spring.datasource.password=${DB_PASSWORD}
+# Somente para desenvolvimento local. Em produção, utilizar migrações versionadas.
+spring.jpa.hibernate.ddl-auto=update
+spring.jpa.show-sql=false
+jwt.secret=${JWT_SECRET}

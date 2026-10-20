@@ -20,19 +20,16 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(auth -> auth
 
+                        // Interface pública + catálogo de consulta. Escrita continua restrita ao ADMIN.
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/favicon.ico", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/produtos", "/produtos/**", "/categorias", "/categorias/**").permitAll()
+
                         // Cadastro e login são públicos
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/usuarios",
                                 "/usuarios/login"
                         ).permitAll()
-
-                        // Usuário autenticado pode consultar
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/produtos/**",
-                                "/categorias/**"
-                        ).authenticated()
 
                         // Somente ADMIN pode criar
                         .requestMatchers(
@@ -55,6 +52,16 @@ public class SecurityConfig {
                                 "/categorias/**"
                         ).hasRole("ADMIN")
 
+                        // Exclusão de produtos e categorias é exclusiva do ADMIN.
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/produtos/**",
+                                "/categorias/**"
+                        ).hasRole("ADMIN")
+
+                        // O painel pode ser aberto como página, mas a API de administração exige ADMIN.
+                        .requestMatchers(HttpMethod.GET, "/admin.html", "/assets/admin.js", "/assets/admin.css").permitAll()
+                        .requestMatchers("/admin/**").hasRole("ADMIN")
                         // Qualquer outra rota exige login
                         .anyRequest().authenticated()
                 )

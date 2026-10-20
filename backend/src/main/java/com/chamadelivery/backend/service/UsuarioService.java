@@ -26,6 +26,11 @@ public class UsuarioService {
     }
 
     public UsuarioResponseDTO cadastrar(UsuarioRequestDTO dto){
+        if (dto == null || dto.getNome() == null || dto.getNome().isBlank() || dto.getEmail() == null
+                || !dto.getEmail().contains("@") || dto.getSenha() == null || dto.getSenha().length() < 8) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe nome, email e senha com pelo menos 8 caracteres");
+        }
+        dto.setEmail(dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT));
         if(usuarioRepository.existsByEmail(dto.getEmail())) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
@@ -78,7 +83,7 @@ public class UsuarioService {
         Usuario usuario = usuarioRepository.findByEmail(dto.getEmail())
                 .orElseThrow(() ->
                         new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
+                                HttpStatus.UNAUTHORIZED,
                                 "Email ou senha invalidos"
                         )
                 );

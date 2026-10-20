@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#000000">
+  <meta name="description" content="Chama Delivery — suas bebidas favoritas, direto até você.">
+  <title>Chama Delivery | A sua gelada chega voando</title>
+  <link rel="icon" type="image/png" href="assets/img/chama-garrafa.png">
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <div id="notice" class="notice" role="status" aria-live="polite"></div>
+  <header class="site-header">
+    <div class="header-inner wrap">
+      <a href="#inicio" class="logo" aria-label="Chama Delivery, início"><img src="assets/img/chama-garrafa.png" alt="" width="54" height="60"></a>
+      <div class="delivery-tag" title="Área de atendimento será definida antes da inauguração">
+        <span class="pin-icon" aria-hidden="true">⌖</span><span><small>Entregar em</small><b>Área de entrega a definir <span class="chevron">⌄</span></b></span>
+      </div>
+      <label class="header-search"><span aria-hidden="true">⌕</span><input type="search" id="searchInput" placeholder="Buscar cerveja, whisky, refrigerante..." aria-label="Buscar bebidas"></label>
+      <div class="header-actions">
+        <button id="ordersBtn" class="nav-button" type="button" title="Meus pedidos"><span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Pedidos</span></button>
+        <button id="accountBtn" class="nav-button" type="button"><span class="nav-icon" aria-hidden="true">♙</span><span id="accountLabel" class="nav-label">Entrar</span></button>
+        <button id="cartBtn" class="cart-button" type="button" aria-label="Abrir carrinho"><span class="cart-icon" aria-hidden="true">♧</span><span class="cart-word">Carrinho</span><b id="cartCount" class="cart-count">0</b></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap" id="inicio">
+    <div class="shop-layout">
+      <div class="shop-primary">
+        <section class="hero" aria-labelledby="heroTitle">
+          <div class="hero-content">
+            <span class="eyebrow">BEBIDA GELADA, ONDE VOCÊ ESTIVER.</span>
+            <h1 id="heroTitle">A sua gelada<br>chega <em>voando.</em></h1>
+            <p>Bebidas favoritas, entrega rápida e sem complicação. É só pedir e deixar o resto com a gente.</p>
+            <a href="#catalogo" class="hero-cta">Explorar bebidas <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="hero-art"><img src="assets/img/chama-banner.jpg" alt="Logo Chama Delivery: garrafa com chamas douradas e @chama.delivery"></div>
+        </section>
+
+        <section class="catalog" id="catalogo" aria-labelledby="catalogTitle">
+          <div id="categoryList" class="categories" role="group" aria-label="Filtrar por categoria"></div>
+          <div class="section-top"><div><h2 id="catalogTitle">Nossas bebidas <em>em destaque</em></h2><p>Uma seleção especial para o seu momento.</p></div><button id="reloadBtn" class="link-action" type="button">↻ Atualizar</button></div>
+          <div class="catalog-meta"><span id="modeChip" class="mode-chip">Carregando catálogo...</span><span id="catalogMessage" class="catalog-message" role="status" aria-live="polite"></span></div>
+          <div id="productGrid" class="product-grid"></div>
+        </section>
+      </div>
+      <aside class="sidebar" aria-label="Carrinho e novidades">
+        <section class="sidebar-cart" aria-labelledby="sidebarCartTitle">
+          <div class="sidebar-title"><h2 id="sidebarCartTitle">Seu carrinho</h2><span id="sidebarCount">0 itens</span></div>
+          <div id="sidebarItems" class="sidebar-items"></div>
+          <div class="sidebar-summary"><div><span>Subtotal</span><b id="sidebarSubtotal">R$ 0,00</b></div><div><span>Entrega</span><span>A calcular</span></div><div class="summary-total"><strong>Total parcial</strong><strong id="sidebarTotal">R$ 0,00</strong></div></div>
+          <button id="sidebarCheckout" class="primary-btn" type="button">Ver carrinho <span>→</span></button>
+        </section>
+        <section class="promo-card" aria-label="Combos"><div><h2><em>COMBOS</em><br>PRA TODA<br>OCASIÃO</h2><p>Reúna a galera e economize.</p><button id="comboBtn" class="outline-btn" type="button">Ver combos →</button></div><svg viewBox="0 0 128 118" fill="none" aria-hidden="true"><path d="M15 107V49l8-11V20h11v18l8 11v58M51 107V31l8-13V6h12v12l8 13v76M90 107V52l9-10V27h10v15l9 10v55" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></section>
+        <section class="promo-card promo-delivery" aria-label="Entrega"><div><h2>SEU MOMENTO<br><em>SEM ESPERA.</em></h2><p>✓ Entrega local<br>✓ Bebidas geladas<br>✓ Atendimento prático</p></div><svg viewBox="0 0 145 100" fill="none" aria-hidden="true"><circle cx="33" cy="79" r="13" stroke="currentColor" stroke-width="3"/><circle cx="110" cy="79" r="13" stroke="currentColor" stroke-width="3"/><path d="M33 79h33l16-24h20l8 24M64 79l-11-28h-17M56 37h27l9 18M78 25h28v18M8 40h27M4 52h28M19 27h17" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg></section>
+      </aside>
+    </div>
+    <section class="mobile-combo" aria-label="Combos"><div><h2><em>COMBOS</em> PRA TODA OCASIÃO</h2><p>Reúna a galera e economize.</p><button id="mobileComboBtn" class="outline-btn" type="button">Ver combos →</button></div><span class="combo-bottles" aria-hidden="true">♧ ♧ ♧</span></section>
+  </main>
+  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Versão de testes</span><a id="adminLink" href="/admin.html" hidden>Painel ADMIN</a><span>Venda de bebidas alcoólicas proibida para menores de 18 anos. Confirmação de idade será exigida na entrega.</span></div></footer>
+  <nav class="mobile-nav" aria-label="Navegação"><a class="active" href="#inicio"><span>⌂</span>Início</a><a href="#catalogo"><span>▦</span>Categorias</a><button id="mobileCartBtn" type="button"><span>♧</span>Carrinho</button><button id="mobileOrdersBtn" type="button"><span>☷</span>Pedidos</button><button id="mobileAccountBtn" type="button"><span>♙</span>Conta</button></nav>
+
+  <div id="backdrop" class="backdrop" hidden></div>
+  <aside id="cartDrawer" class="drawer" role="dialog" aria-label="Meu carrinho" aria-modal="true" hidden>
+    <div class="drawer-head"><div><span class="section-kicker">CHAMA DELIVERY</span><h2>Seu carrinho</h2></div><button class="close-btn" type="button" data-close aria-label="Fechar">×</button></div>
+    <div class="drawer-content"><div id="cartItems"></div></div>
+    <div class="drawer-footer"><div class="total-line"><span>Subtotal (sem frete)</span><strong id="cartTotal">R$ 0,00</strong></div><p id="checkoutDisclaimer">Protótipo: ainda não calculamos frete, endereço ou pagamento. Nenhuma compra comercial é realizada por esta interface.</p><button id="checkoutBtn" class="primary-btn" type="button">Simular pedido →</button></div>
+  </aside>
+
+  <section id="authModal" class="modal" role="dialog" aria-modal="true" aria-label="Entrar ou cadastrar" hidden><div class="modal-head"><div class="modal-logo"><img src="assets/img/chama-garrafa.png" width="38" height="45" alt=""> CHAMA DELIVERY</div><button class="close-btn" data-close aria-label="Fechar" type="button">×</button></div><h2 id="authTitle">Bem-vindo de volta!</h2><p id="authSubtitle" class="modal-subtitle">Entre para acompanhar seus pedidos.</p><div class="auth-tabs" role="group" aria-label="Tipo de acesso"><button id="loginTab" class="active" type="button">Entrar</button><button id="signupTab" type="button">Criar conta</button></div><form id="authForm"><label id="nameGroup" hidden>Seu nome<input name="nome" id="nameInput" autocomplete="name" placeholder="Como podemos te chamar?"></label><label>E-mail<input type="email" name="email" id="emailInput" autocomplete="email" placeholder="seuemail@exemplo.com" required></label><label>Senha<input type="password" name="senha" id="passwordInput" autocomplete="current-password" placeholder="Sua senha" required minlength="6"></label><div id="authError" class="form-error" role="alert"></div><button id="authSubmit" class="primary-btn" type="submit">Entrar na minha conta →</button></form><p class="small-print">Ambiente de testes. Não use senhas reais ou dados pessoais sensíveis.</p></section>
+  <section id="ordersModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Meus pedidos" hidden><div class="modal-head"><h2>Meus pedidos</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div><div id="ordersContent"></div></section>
+  <section id="ageModal" class="age-overlay" role="dialog" aria-modal="true" aria-label="Confirmação de maioridade" hidden><div class="age-card"><img src="assets/img/chama-garrafa.png" width="86" height="100" alt="Logo Chama Delivery"><div class="age-badge">ACESSO +18</div><h2>Você tem 18 anos<br>ou mais?</h2><p>O Chama Delivery é destinado exclusivamente a maiores de idade.</p><button id="ageYes" class="primary-btn" type="button">Sim, tenho 18 anos ou mais</button><button id="ageNo" class="age-no" type="button">Não tenho 18 anos</button><small>Esta etapa não substitui a verificação de identidade e idade na entrega.</small></div></section>
+  <script src="assets/app.js" defer></script>
+</body>
+</html>

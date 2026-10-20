@@ -1,0 +1,278 @@
+/* Chama Delivery — primeira interface testável. Sem dependências externas. */
+'use strict';
+(() => {
+  const $ = id => document.getElementById(id);
+  const money = n => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(n) || 0);
+  const sessionStore = { get: key => { try { return sessionStorage.getItem(key); } catch { return null; } }, set: (key,value) => { try { sessionStorage.setItem(key,value); } catch {} }, remove: key => { try { sessionStorage.removeItem(key); } catch {} } };
+  const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
+  // Produtos de demonstração: ilustrações e preços FICTÍCIOS. Não representam o estoque da adega.
+  const makeDemo = (id,nome,descricao,preco,estoque,categoria,img) => ({id,nome,descricao,preco,estoque,ativo:true,categoria:{nome:categoria},imagemUrl:`assets/img/${img}.svg`});
+  const demoProducts = [
+    makeDemo(1,'Heineken Long Neck','Garrafa 330ml',7.99,23,'Cervejas','heineken'),
+    makeDemo(3,'Skol Long Neck','Garrafa 330ml',5.99,20,'Cervejas','skol'),
+    makeDemo(501,'Brahma Duplo Malte','Garrafa 350ml',4.99,14,'Cervejas','brahma'),
+    makeDemo(502,'Budweiser Long Neck','Garrafa 330ml',7.99,12,'Cervejas','budweiser'),
+    makeDemo(503,'Stella Artois','Garrafa 330ml',8.99,10,'Cervejas','stella'),
+    makeDemo(504,'Corona Extra','Garrafa 330ml',8.99,12,'Cervejas','corona'),
+    makeDemo(505,'Smirnoff Vodka','Garrafa 998ml',54.90,7,'Destilados','smirnoff'),
+    makeDemo(506,'Johnnie Walker Red','Garrafa 750ml',89.90,5,'Destilados','johnnie'),
+    makeDemo(507,'Absolut Vodka','Garrafa 750ml',79.90,4,'Destilados','absolut'),
+    makeDemo(508,'Red Bull','Lata 250ml',9.90,18,'Energéticos','redbull'),
+    makeDemo(509,'Monster Energy','Lata 473ml',11.90,12,'Energéticos','monster'),
+    makeDemo(510,'Coca-Cola Original','Garrafa 2 litros',11.90,10,'Refrigerantes','coca'),
+    makeDemo(511,'Água Mineral','Garrafa 500ml',2.99,30,'Águas','agua'),
+    makeDemo(512,'Guaraná Antarctica','Lata 350ml',4.50,0,'Refrigerantes','guarana'),
+    makeDemo(513,'Suco de Uva','Garrafa 1 litro',12.90,7,'Sucos','suco')
+  ];
+  const categoryIcon = {'Todas':'▦','Cervejas':'♧','Destilados':'◧','Vinhos':'♢','Energéticos':'ϟ','Refrigerantes':'▣','Combos':'▤','Águas':'◈','Sucos':'◈'};
+  const state = {
+    products: [], demo: true, category: 'Todas', search: '',
+    cart: {}, auth: null, authMode: 'login', pendingCheckout: false
+  };
+  // Carrinho é persistido no navegador; credenciais e JWT nunca vão para localStorage.
+  try { state.cart = JSON.parse(localStorage.getItem('chama.cart.v1') || '{}') || {}; } catch { state.cart = {}; }
+  try { state.auth = JSON.parse(sessionStore.get('chama.auth.v1') || 'null'); } catch { state.auth = null; }
+  try { state.favorites = new Set(JSON.parse(localStorage.getItem('chama.favorites.v1') || '[]')); } catch { state.favorites = new Set(); }
+
+  let noticeTimer;
+  function toast(text) {
+    $('notice').textContent = text;
+    $('notice').classList.add('show');
+    clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => $('notice').classList.remove('show'), 3300);
+  }
+  function emoji(product) {
+    const name = `${product.nome || ''} ${product.categoria?.nome || ''}`.toLowerCase();
+    if (/água|agua/.test(name)) return '💧';
+    if (/energ/.test(name)) return '⚡';
+    if (/refri|coca|guaraná|guarana|soda/.test(name)) return '🥤';
+    if (/suco/.test(name)) return '🧃';
+    if (/vinho/.test(name)) return '🍷';
+    if (/gelo/.test(name)) return '🧊';
+    return '🍺';
+  }
+  function imageUrl(value) {
+    if (!value) return '';
+    // Ilustrações locais de demonstração: também funcionam ao abrir o HTML por arquivo.
+    if (/^assets\/img\/[a-z0-9-]+\.svg$/i.test(value)) return value;
+    try {
+      const url = new URL(value, location.href);
+      return ['http:', 'https:'].includes(url.protocol) ? safe(url.href) : '';
+    } catch { return ''; }
+  }
+  function saveCart() {
+    try { localStorage.setItem('chama.cart.v1', JSON.stringify(state.cart)); } catch { /* preview continues without persistence */ }
+    renderCartCount();
+  }
+  function getProduct(id) { return state.products.find(p => String(p.id) === String(id)); }
+  function visual(p) {
+    const image = imageUrl(p.imagemUrl);
+    return image ? `<img src="${image}" alt="${safe(p.nome)}" loading="lazy" onerror="this.style.display='none'">` : `<span class="product-emoji" aria-hidden="true">${emoji(p)}</span>`;
+  }
+  function renderCartCount() {
+    const count = Object.values(state.cart).reduce((sum,n)=>sum+(Number(n)||0),0);
+    $('cartCount').textContent = count;
+    renderSidebar();
+  }
+  function renderCategories() {
+    const cats = [...new Set(state.products.map(p => p.categoria?.nome || 'Outros'))];
+    if (state.category !== 'Todas' && !cats.includes(state.category)) state.category = 'Todas';
+    const order = ['Cervejas','Destilados','Vinhos','Energéticos','Refrigerantes','Combos'];
+    cats.sort((a,b) => (order.indexOf(a)<0 ? 100 : order.indexOf(a)) - (order.indexOf(b)<0 ? 100 : order.indexOf(b)));
+    $('categoryList').innerHTML = ['Todas',...cats].map(c => `<button class="category-btn ${state.category === c ? 'active' : ''}" data-category="${safe(c)}" type="button" aria-pressed="${state.category===c}"><span class="category-icon" aria-hidden="true">${categoryIcon[c]||'◈'}</span>${safe(c)}</button>`).join('');
+  }
+  function renderProducts() {
+    const term = state.search.trim().toLocaleLowerCase('pt-BR');
+    const list = state.products.filter(p => (state.category === 'Todas' || (p.categoria?.nome || 'Outros') === state.category) && `${p.nome} ${p.descricao || ''}`.toLocaleLowerCase('pt-BR').includes(term));
+    $('catalogMessage').textContent = `${list.length} ${list.length===1?'produto':'produtos'}`;
+    $('productGrid').innerHTML = list.length ? list.map(p => {
+      const stock = Number(p.estoque) || 0;
+      return `<article class="product-card"><div class="product-picture">${visual(p)}<span class="product-tag ${stock<=0?'out':''}">${stock <= 0 ? 'Esgotado' : 'Disponível'}</span><button type="button" class="favorite ${state.favorites.has(String(p.id))?'active':''}" data-favorite="${safe(p.id)}" aria-label="${state.favorites.has(String(p.id))?'Remover dos':'Adicionar aos'} favoritos: ${safe(p.nome)}" title="Favoritar">${state.favorites.has(String(p.id))?'♥':'♡'}</button></div><div class="product-body"><span class="product-category">${safe(p.categoria?.nome || 'Bebidas')}</span><h3>${safe(p.nome)}</h3><p class="product-desc">${safe(p.descricao || '')}</p><div class="product-bottom"><span class="product-price">${money(p.preco)}</span><button class="add-btn" type="button" aria-label="Adicionar ${safe(p.nome)} ao carrinho" data-add="${safe(p.id)}" ${stock <= 0 ? 'disabled' : ''}>+</button></div></div></article>`;
+    }).join('') : '<div class="empty-products">Nenhuma bebida encontrada. Tente outra busca ou categoria.</div>';
+  }
+  async function jsonFetch(path, options = {}) {
+    const controller = new AbortController();
+    const abort = setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch(path, { ...options, signal: controller.signal, headers: { 'Accept':'application/json', ...(options.body ? { 'Content-Type':'application/json' } : {}), ...(options.headers || {}) } });
+      const type = res.headers.get('content-type') || '';
+      const data = type.includes('json') ? await res.json() : null;
+      if (!res.ok) {
+        const message = data?.detail || data?.message || data?.error || `HTTP ${res.status}`;
+        const err = new Error(message);
+        err.status = res.status;
+        throw err;
+      }
+      if (!type.includes('json')) throw new Error('Resposta da API não é JSON');
+      return data;
+    } finally { clearTimeout(abort); }
+  }
+  async function loadProducts() {
+    $('modeChip').textContent = 'Consultando API...';
+    try {
+      const products = await jsonFetch('/produtos');
+      if (!Array.isArray(products)) throw new Error('Formato inesperado de catálogo');
+      state.products = products.filter(p => p.ativo !== false).map(p => ({ ...p, categoria:p.categoria || { nome:'Outros' } }));
+      state.demo = false;
+      $('modeChip').className = 'mode-chip live';
+      $('modeChip').textContent = '● Catálogo conectado ao backend';
+    } catch {
+      state.products = demoProducts;
+      state.demo = true;
+      $('modeChip').className = 'mode-chip demo';
+      $('modeChip').textContent = '◉ Modo demonstração';
+    }
+    // Evita carregar quantidades inválidas vindas de sessões com catálogo diferente.
+    Object.keys(state.cart).forEach(id => { const p=getProduct(id); if(!p || p.estoque <= 0) delete state.cart[id]; else state.cart[id] = Math.min(Number(state.cart[id]) || 0, Number(p.estoque)); });
+    saveCart();
+    renderCategories(); renderProducts();
+  }
+  function addToCart(id) {
+    const p = getProduct(id);
+    if (!p) return;
+    if (Number(state.cart[id] || 0) >= Number(p.estoque || 0)) { toast('Você atingiu o estoque disponível.'); return; }
+    state.cart[id] = (Number(state.cart[id]) || 0) + 1;
+    saveCart();
+    toast(`${p.nome} adicionado ao carrinho!`);
+  }
+  function cartLines() { return Object.entries(state.cart).map(([id, quantity]) => ({ p:getProduct(id), quantity:Number(quantity) })).filter(item => item.p && item.quantity > 0); }
+  function renderSidebar() {
+    const entries = cartLines();
+    const count = entries.reduce((sum,{quantity})=>sum+quantity,0);
+    const total = entries.reduce((sum,{p,quantity})=>sum+Number(p.preco)*quantity,0);
+    $('sidebarCount').textContent = `${count} ${count===1?'item':'itens'}`;
+    $('sidebarSubtotal').textContent = money(total);
+    $('sidebarTotal').textContent = money(total);
+    $('sidebarItems').innerHTML = entries.length ? entries.map(({p,quantity}) => `<div class="sidebar-item"><div>${visual(p)}</div><div class="summary-info"><h3>${safe(p.nome)}</h3><p>${safe(p.descricao||'')}</p><div class="mini-stepper"><button type="button" data-change="${safe(p.id)}" data-delta="-1" aria-label="Diminuir ${safe(p.nome)}">−</button> ${quantity} <button type="button" data-change="${safe(p.id)}" data-delta="1" aria-label="Aumentar ${safe(p.nome)}">+</button></div></div><strong>${money(Number(p.preco)*quantity)}</strong></div>`).join('') : '<div class="sidebar-empty">Seu carrinho está vazio.<br>Escolha sua bebida favorita!</div>';
+    $('sidebarCheckout').disabled = !entries.length;
+  }
+  function renderCart() {
+    const entries = cartLines();
+    $('cartItems').innerHTML = entries.length ? entries.map(({p,quantity}) => `<div class="cart-row"><div class="cart-thumb">${visual(p)}</div><div class="cart-row-main"><h3>${safe(p.nome)}</h3><strong>${money(Number(p.preco) * quantity)}</strong><div class="stepper"><button type="button" data-change="${safe(p.id)}" data-delta="-1" aria-label="Diminuir ${safe(p.nome)}">−</button><span>${quantity}</span><button type="button" data-change="${safe(p.id)}" data-delta="1" aria-label="Aumentar ${safe(p.nome)}">+</button><button type="button" class="remove-btn" data-remove="${safe(p.id)}">Remover</button></div></div></div>`).join('') : '<div class="cart-empty"><span>🛒</span>Seu carrinho ainda está vazio.<br>Escolha uma bebida para começar!</div>';
+    const total = entries.reduce((sum, {p,quantity}) => sum + Number(p.preco) * quantity, 0);
+    $('cartTotal').textContent = money(total);
+    $('checkoutBtn').disabled = !entries.length;
+    $('checkoutBtn').textContent = state.demo ? 'Simular pedido →' : 'Criar pedido local de teste →';
+  }
+  function cartChange(id, delta) {
+    const p = getProduct(id); if (!p) return;
+    const quantity = Math.max(0,Math.min(Number(p.estoque)||0,(Number(state.cart[id])||0)+delta));
+    if (quantity) state.cart[id] = quantity; else delete state.cart[id];
+    saveCart(); renderCart();
+  }
+  const overlays = ['cartDrawer','authModal','ordersModal'];
+  function closeOverlay() {
+    overlays.forEach(id => $(id).hidden = true);
+    $('backdrop').hidden = true;
+    state.pendingCheckout = false;
+    document.body.style.overflow = '';
+  }
+  function openOverlay(id) {
+    overlays.forEach(key => $(key).hidden = key !== id);
+    $('backdrop').hidden = false;
+    document.body.style.overflow = 'hidden';
+    if (id === 'cartDrawer') renderCart();
+  }
+  function updateAccount() {
+    $('adminLink').hidden = state.auth?.role !== 'ADMIN';
+    $('accountLabel').textContent = state.auth ? state.auth.nome?.split(' ')[0] || 'Conta' : 'Entrar';
+    $('accountBtn').title = state.auth ? 'Sair da conta (clique para sair)' : 'Entrar na conta';
+  }
+  function setAuthMode(mode) {
+    state.authMode = mode;
+    $('loginTab').classList.toggle('active', mode === 'login');
+    $('signupTab').classList.toggle('active', mode === 'signup');
+    $('nameGroup').hidden = mode !== 'signup';
+    $('nameInput').required = mode === 'signup';
+    $('passwordInput').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+    $('passwordInput').minLength = mode === 'signup' ? 8 : 1;
+    $('authTitle').textContent = mode === 'login' ? 'Bem-vindo de volta!' : 'Chega mais!';
+    $('authSubtitle').textContent = mode === 'login' ? 'Entre para acompanhar seus pedidos.' : 'Crie sua conta para começar a pedir.';
+    $('authSubmit').textContent = mode === 'login' ? 'Entrar na minha conta →' : 'Criar minha conta →';
+    $('authError').textContent = '';
+  }
+  function openAuth() { setAuthMode('login'); $('authForm').reset(); openOverlay('authModal'); }
+  async function handleAuth(e) {
+    e.preventDefault();
+    if (state.demo) { $('authError').textContent = 'O login real precisa do backend Spring Boot rodando. Use o modo demonstração para explorar o catálogo e simular o carrinho.'; return; }
+    const email = $('emailInput').value.trim(); const senha = $('passwordInput').value;
+    $('authSubmit').disabled = true; $('authError').textContent = '';
+    try {
+      if (state.authMode === 'signup') {
+        await jsonFetch('/usuarios', { method:'POST', body:JSON.stringify({nome:$('nameInput').value.trim(), email, senha}) });
+      }
+      const auth = await jsonFetch('/usuarios/login', { method:'POST', body:JSON.stringify({email,senha}) });
+      if (!auth.token) throw new Error('Token ausente na resposta');
+      state.auth = auth;
+      sessionStore.set('chama.auth.v1',JSON.stringify(auth));
+      const returnToCart = state.pendingCheckout;
+      updateAccount(); closeOverlay(); toast(`Olá, ${auth.nome || 'cliente'}!`);
+      if (returnToCart) openOverlay('cartDrawer');
+    } catch (error) {
+      $('authError').textContent = error.status === 401 || error.status === 404 ? 'E-mail ou senha inválidos.' : `Não foi possível entrar: ${error.message}`;
+    } finally { $('authSubmit').disabled = false; }
+  }
+  async function showOrders() {
+    if (state.demo) { toast('Meus pedidos estará disponível quando o backend estiver rodando.'); return; }
+    if (!state.auth) { openAuth(); return; }
+    openOverlay('ordersModal'); $('ordersContent').textContent = 'Carregando seus pedidos...';
+    try {
+      const orders = await jsonFetch('/pedidos', {headers:{Authorization:`Bearer ${state.auth.token}`}});
+      $('ordersContent').innerHTML = Array.isArray(orders) && orders.length ? orders.map(p => `<article class="order-card"><span class="order-status">${safe(p.status)}</span><h3>Pedido #${safe(p.id)}</h3><div class="order-meta">${safe((p.dataCriacao || '').replace('T',' ').slice(0,16))}</div><ul>${(p.itens || []).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)}</li>`).join('')}</ul><strong>${money(p.total)}</strong></article>`).join('') : '<p class="cart-empty">Você ainda não fez pedidos.</p>';
+    } catch (error) { $('ordersContent').textContent = error.status === 401 ? 'Sua sessão expirou. Faça login novamente.' : `Não foi possível carregar os pedidos: ${error.message}`; }
+  }
+  async function handleCheckout() {
+    const entries = cartLines(); if (!entries.length) return;
+    if (state.demo) {
+      state.cart = {}; saveCart(); closeOverlay(); toast('Pedido simulado! Nenhuma compra ou cobrança foi realizada.');
+      return;
+    }
+    if (!state.auth) { closeOverlay(); openAuth(); state.pendingCheckout = true; return; }
+    const message = 'VERSÃO DE TESTES: não há endereço, frete ou pagamento. Esta ação irá criar um pedido no seu banco LOCAL e descontar estoque. Use apenas em desenvolvimento. Continuar?';
+    if (!window.confirm(message)) return;
+    $('checkoutBtn').disabled = true;
+    try {
+      const result = await jsonFetch('/pedidos', {method:'POST',headers:{Authorization:`Bearer ${state.auth.token}`},body:JSON.stringify({itens:entries.map(({p,quantity})=>({produtoId:p.id,quantidade:quantity}))})});
+      state.cart = {}; saveCart(); closeOverlay(); toast(`Pedido de teste #${result.id} criado! Total: ${money(result.total)}`); await loadProducts();
+    } catch (error) {
+      toast(error.status === 401 ? 'Sessão expirada. Entre novamente.' : `Não foi possível criar o pedido: ${error.message}`);
+    } finally { $('checkoutBtn').disabled = false; }
+  }
+  function bind() {
+    $('searchInput').addEventListener('input',e=>{state.search=e.target.value;renderProducts();});
+    $('categoryList').addEventListener('click',e=>{const b=e.target.closest('[data-category]');if(b){state.category=b.dataset.category;renderCategories();renderProducts();}});
+    $('productGrid').addEventListener('click',e=>{const b=e.target.closest('[data-add]');const fav=e.target.closest('[data-favorite]');if(b)addToCart(b.dataset.add);if(fav){const id=String(fav.dataset.favorite);state.favorites.has(id)?state.favorites.delete(id):state.favorites.add(id);try{localStorage.setItem('chama.favorites.v1',JSON.stringify([...state.favorites]));}catch{}renderProducts();}});
+    $('cartBtn').addEventListener('click',()=>openOverlay('cartDrawer'));
+    $('mobileCartBtn').addEventListener('click',()=>openOverlay('cartDrawer'));
+    $('sidebarCheckout').addEventListener('click',()=>openOverlay('cartDrawer'));
+    $('sidebarItems').addEventListener('click',e=>{const ch=e.target.closest('[data-change]');if(ch)cartChange(ch.dataset.change,Number(ch.dataset.delta));});
+    $('cartItems').addEventListener('click',e=>{const ch=e.target.closest('[data-change]');const rm=e.target.closest('[data-remove]');if(ch)cartChange(ch.dataset.change,Number(ch.dataset.delta));if(rm){delete state.cart[rm.dataset.remove];saveCart();renderCart();}});
+    $('checkoutBtn').addEventListener('click',handleCheckout);
+    $('ordersBtn').addEventListener('click',showOrders);
+    $('mobileOrdersBtn').addEventListener('click',showOrders);
+    function accountAction(){
+      if (!state.auth) {openAuth();return;}
+      if (window.confirm('Deseja sair da sua conta?')) {state.auth=null;sessionStore.remove('chama.auth.v1');updateAccount();toast('Você saiu da sua conta.');}
+    }
+    $('accountBtn').addEventListener('click',accountAction);
+    $('mobileAccountBtn').addEventListener('click',accountAction);
+    function viewCombos(){state.category='Todas';renderCategories();renderProducts();document.getElementById('catalogo').scrollIntoView({behavior:'smooth'});toast('Combos serão cadastrados quando a adega definir seus produtos.');}
+    $('comboBtn').addEventListener('click',viewCombos);
+    $('mobileComboBtn').addEventListener('click',viewCombos);
+    $('backdrop').addEventListener('click',closeOverlay);
+    document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeOverlay));
+    document.addEventListener('keydown',e=>{if(e.key==='Escape' && $('ageModal').hidden)closeOverlay();});
+    $('authForm').addEventListener('submit',handleAuth);
+    $('loginTab').addEventListener('click',()=>setAuthMode('login'));
+    $('signupTab').addEventListener('click',()=>setAuthMode('signup'));
+    $('reloadBtn').addEventListener('click',async()=>{await loadProducts();toast(state.demo ? 'Catálogo de demonstração carregado.' : 'Produtos atualizados!');});
+    $('ageYes').addEventListener('click',()=>{sessionStore.set('chama.ageConfirmed','yes');$('ageModal').hidden=true;document.body.style.overflow='';});
+    $('ageNo').addEventListener('click',()=>{const card=document.querySelector('.age-card');card.innerHTML='<h2>Acesso restrito</h2><p>Este conteúdo é destinado apenas a maiores de 18 anos.</p>';});
+  }
+  function init() {
+    bind();updateAccount();renderCartCount();
+    if (sessionStore.get('chama.ageConfirmed') !== 'yes') {$('ageModal').hidden=false;document.body.style.overflow='hidden';}
+    loadProducts();
+  }
+  init();
+})();

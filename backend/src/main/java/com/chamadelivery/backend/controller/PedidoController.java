@@ -7,8 +7,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
-
-
 @RestController
 @RequestMapping("/pedidos")
 public class PedidoController {
@@ -24,13 +22,15 @@ public class PedidoController {
 
         return pedidoService.criar(email, dto);
     }
-
     @GetMapping
-    public List<PedidoResponseDTO> listarMeusPedidos(Authentication authentication){
-        String email = authentication.getName();
-
-        return pedidoService.listarMeusPedidos(email);
+    public List<PedidoResponseDTO> listarMeusPedidos(Authentication authentication) {
+        return pedidoService.listarMeusPedidos(authentication.getName());
     }
 
+    @GetMapping("/{id}")
+    public PedidoResponseDTO buscarPorId(@PathVariable Long id, Authentication authentication) {
+        return pedidoService.buscarPorId(id, authentication.getName(),
+                authentication.getAuthorities().stream()
+                        .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN")));
+    }
 }
-
