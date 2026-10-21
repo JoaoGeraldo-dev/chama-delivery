@@ -3,7 +3,7 @@ package com.chamadelivery.backend.model;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.util.EnumSet;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "usuarios")
@@ -25,6 +25,10 @@ public class Usuario {
 
     @Column(nullable = false)
     private String senha;
+
+    // Compatibilidade: usuários anteriores à V06.1 ainda não possuem data de nascimento.
+    @Column(name = "data_nascimento")
+    private LocalDate dataNascimento;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)

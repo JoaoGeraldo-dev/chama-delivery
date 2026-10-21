@@ -57,3 +57,11 @@
 /* Elementos ocultos jamais devem aparecer por causa de CSS de layout. */
 [hidden]{display:none!important}
 @media(max-width:700px){.delivery-shortcut{flex-direction:column;align-items:stretch;padding:15px;margin:14px 0 0;gap:12px}.delivery-shortcut-button{width:100%}.delivery-shortcut strong{font-size:14px}.delivery-shortcut p{font-size:11px}}
+
+/* V06.1 — confirmação de idade contextual, sem modal na entrada da loja */
+.age-card .modal-head{text-align:left;margin-bottom:10px}
+.age-card .modal-head h2{font-size:23px;margin:5px 0}
+.age-card form{display:flex;flex-direction:column;gap:12px;text-align:left;margin-top:18px}
+.age-card form label{font-size:13px;color:#eee;font-weight:600}
+.age-card input[type=date]{background:#0b0b0b;color:#fff;border:1px solid #555;border-radius:10px;padding:13px;min-height:45px;color-scheme:dark}
+.age-card form .primary-btn{margin-top:0}

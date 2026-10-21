@@ -50,6 +50,10 @@ public class PedidoService {
     }
     private PedidoResponseDTO criarInterno(String email, PedidoRequestDTO dto, Long enderecoId) {
         Usuario usuario = usuarioPorEmail(email);
+        if (!UsuarioService.maiorDeIdade(usuario.getDataNascimento())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Confirme sua maioridade antes de criar um pedido");
+        }
         if (dto == null || dto.getItens() == null || dto.getItens().isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido precisa de itens");
         // Consolidar produtos repetidos antes de descontar estoque; ordenar locks evita deadlocks simples.

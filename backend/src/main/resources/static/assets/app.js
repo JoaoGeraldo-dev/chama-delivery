@@ -1,4 +1,4 @@
-/* Chama Delivery V06 — endereços acessíveis pela página inicial; sem dependências externas. */
+/* Chama Delivery V06.1 — endereços acessíveis pela página inicial; sem dependências externas. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -186,6 +186,8 @@
     $('loginTab').classList.toggle('active', mode === 'login');
     $('signupTab').classList.toggle('active', mode === 'signup');
     $('nameGroup').hidden = mode !== 'signup';
+    $('birthGroup').hidden = mode !== 'signup';
+    $('birthInput').required = mode === 'signup';
     $('nameInput').required = mode === 'signup';
     $('passwordInput').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
     $('passwordInput').minLength = mode === 'signup' ? 8 : 1;
@@ -202,7 +204,7 @@
     $('authSubmit').disabled = true; $('authError').textContent = '';
     try {
       if (state.authMode === 'signup') {
-        await jsonFetch('/usuarios', { method:'POST', body:JSON.stringify({nome:$('nameInput').value.trim(), email, senha}) });
+        await jsonFetch('/usuarios', { method:'POST', body:JSON.stringify({nome:$('nameInput').value.trim(), email, senha, dataNascimento:$('birthInput').value}) });
       }
       const auth = await jsonFetch('/usuarios/login', { method:'POST', body:JSON.stringify({email,senha}) });
       if (!auth.token) throw new Error('Token ausente na resposta');
@@ -331,6 +333,19 @@
   }
   async function confirmTestOrder() {
     if (!state.quote || !state.selectedAddressId || !cartLines().length) return;
+    try {
+      const idade = await jsonFetch('/usuarios/maioridade', {headers:authorized()});
+      if (!idade.maioridadeConfirmada) {
+        $('ageError').textContent = '';
+        $('ageForm').reset();
+        $('ageModal').hidden = false;
+        $('ageBirthInput').focus();
+        return;
+      }
+    } catch(error) {
+      $('addressError').textContent = 'Não foi possível consultar sua idade: ' + error.message;
+      return;
+    }
     if (!window.confirm('CRIAR PEDIDO DE TESTE no banco local? Esta ação desconta o estoque. Não há pagamento ou entrega real.')) return;
     $('confirmCheckout').disabled=true;
     try {
@@ -379,17 +394,25 @@
     $('mobileComboBtn').addEventListener('click',viewCombos);
     $('backdrop').addEventListener('click',closeOverlay);
     document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',closeOverlay));
-    document.addEventListener('keydown',e=>{if(e.key==='Escape' && $('ageModal').hidden)closeOverlay();});
+    document.addEventListener('keydown',e=>{if(e.key==='Escape') {if (!$('ageModal').hidden) $('ageModal').hidden=true;else closeOverlay();}});
     $('authForm').addEventListener('submit',handleAuth);
     $('loginTab').addEventListener('click',()=>setAuthMode('login'));
     $('signupTab').addEventListener('click',()=>setAuthMode('signup'));
     $('reloadBtn').addEventListener('click',async()=>{await loadProducts();toast(state.demo ? 'Catálogo de demonstração carregado.' : 'Produtos atualizados!');});
-    $('ageYes').addEventListener('click',()=>{sessionStore.set('chama.ageConfirmed','yes');$('ageModal').hidden=true;document.body.style.overflow='';});
-    $('ageNo').addEventListener('click',()=>{const card=document.querySelector('.age-card');card.innerHTML='<h2>Acesso restrito</h2><p>Este conteúdo é destinado apenas a maiores de 18 anos.</p>';});
+    $('closeAge').addEventListener('click',()=>{$('ageModal').hidden=true;});
+    $('ageForm').addEventListener('submit',async event=>{
+      event.preventDefault();
+      $('ageSubmit').disabled=true; $('ageError').textContent='';
+      try {
+        await jsonFetch('/usuarios/maioridade', {method:'POST',headers:authorized(),body:JSON.stringify({dataNascimento:$('ageBirthInput').value})});
+        $('ageModal').hidden=true;
+        toast('Maioridade declarada. Agora você pode confirmar o pedido de teste.');
+      } catch(error) { $('ageError').textContent=error.message; }
+      finally { $('ageSubmit').disabled=false; }
+    });
   }
   function init() {
     bind();updateAccount();renderCartCount();
-    if (sessionStore.get('chama.ageConfirmed') !== 'yes') {$('ageModal').hidden=false;document.body.style.overflow='hidden';}
     loadProducts();
   }
   init();
