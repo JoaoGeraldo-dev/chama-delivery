@@ -43,3 +43,17 @@
 .address-modal .small-print{margin-bottom:0}
 .order-address{font-size:11px;color:#bbb;line-height:1.55;margin:10px 0 0}
 @media(max-width:560px){.address-modal{padding:17px}.address-row{grid-template-columns:1fr}.address-entry{padding:10px}.quote-total{display:grid}}
+
+/* Chama Delivery V06: acesso direto e evidente ao cadastro de endereço. Fundo sólido. */
+.delivery-shortcut{display:flex;align-items:center;justify-content:space-between;gap:18px;background:#000;border:1px solid #343434;border-radius:16px;padding:17px 20px;margin:22px 0 4px}
+.delivery-shortcut-copy{display:flex;align-items:center;gap:13px;min-width:0}
+.delivery-shortcut-icon{color:var(--gold);font-size:34px;line-height:1}
+.delivery-shortcut strong{display:block;color:#fff;font-size:15px;margin-bottom:5px}
+.delivery-shortcut p{color:#aaa;font-size:12px;line-height:1.4;margin:0;overflow-wrap:anywhere}
+.delivery-shortcut-button,.address-new-button{border:1px solid var(--gold);background:#000;color:var(--gold);padding:12px 16px;border-radius:11px;font-size:12px;font-weight:800;cursor:pointer;white-space:nowrap}
+.delivery-shortcut-button:hover,.address-new-button:hover{background:#171205}
+.address-new-button{width:100%;font-size:13px;margin-bottom:6px}
+.address-details[open]{border-color:#805b12}
+/* Elementos ocultos jamais devem aparecer por causa de CSS de layout. */
+[hidden]{display:none!important}
+@media(max-width:700px){.delivery-shortcut{flex-direction:column;align-items:stretch;padding:15px;margin:14px 0 0;gap:12px}.delivery-shortcut-button{width:100%}.delivery-shortcut strong{font-size:14px}.delivery-shortcut p{font-size:11px}}

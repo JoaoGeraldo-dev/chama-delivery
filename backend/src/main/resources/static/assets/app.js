@@ -1,4 +1,4 @@
-/* Chama Delivery — primeira interface testável. Sem dependências externas. */
+/* Chama Delivery V06 — endereços acessíveis pela página inicial; sem dependências externas. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -178,6 +178,8 @@
     $('adminLink').hidden = state.auth?.role !== 'ADMIN';
     $('accountLabel').textContent = state.auth ? state.auth.nome?.split(' ')[0] || 'Conta' : 'Entrar';
     $('accountBtn').title = state.auth ? 'Sair da conta (clique para sair)' : 'Entrar na conta';
+    if (!state.auth) $('addressShortcutStatus').textContent = 'Entre ou cadastre-se para salvar um endereço e consultar o frete.';
+    else if (!state.quote) $('addressShortcutStatus').textContent = 'Clique em Cadastrar endereço para consultar o valor de entrega.';
   }
   function setAuthMode(mode) {
     state.authMode = mode;
@@ -250,10 +252,15 @@
       state.quote = quote;
       updateQuoteUI();
       const current = state.addresses.find(a=>String(a.id)===String(id));
-      if (current) $('deliveryLocation').textContent = `${current.bairro}, ${current.cidade}`;
+      if (current) {
+        $('deliveryLocation').textContent = `${current.bairro}, ${current.cidade}`;
+        $('addressShortcutStatus').textContent = `${labelAddress(current)} · Frete ${money(quote.frete)}`;
+        $('manageAddressesBtn').innerHTML = 'Gerenciar endereços <span aria-hidden="true">→</span>';
+      }
     } catch (error) {
       if (String(state.selectedAddressId) !== String(id)) return;
       $('shippingQuote').textContent = error.message || 'Não foi possível calcular o frete.';
+      $('addressShortcutStatus').textContent = 'Endereço salvo. Consulte a cobertura ou peça ao ADMIN para cadastrar o bairro.';
       updateQuoteUI();
     }
   }
@@ -262,6 +269,7 @@
     if (!state.auth) { closeOverlay(); openAuth(); state.pendingAddress=true; return; }
     openOverlay('addressModal');
     $('addressError').textContent = '';
+    $('manageAddressesBtn').textContent = 'Gerenciar endereços →';
     $('addressList').textContent = 'Carregando endereços...';
     state.quote = null;
     $('shippingQuote').textContent = 'Selecione um endereço para calcular o frete.';
@@ -275,6 +283,7 @@
       } else {
         state.selectedAddressId=null;
         $('addressDetails').open=true;
+        $('addressShortcutStatus').textContent = 'Nenhum endereço salvo. Clique em Cadastrar endereço para começar.';
       }
     } catch (error) { $('addressList').textContent=''; $('addressError').textContent=`Falha ao carregar endereços: ${error.message}`; }
   }
@@ -301,6 +310,7 @@
       if (String(state.selectedAddressId)===String(id)) {
         state.selectedAddressId=null; state.quote=null;
         $('deliveryLocation').textContent='Área de entrega a definir';
+        $('addressShortcutStatus').textContent='Selecione ou cadastre outro endereço para consultar o frete.';
         $('shippingQuote').textContent='Selecione um endereço para calcular o frete.';
       }
       renderAddresses(); updateQuoteUI();
@@ -346,6 +356,11 @@
     $('cartItems').addEventListener('click',e=>{const ch=e.target.closest('[data-change]');const rm=e.target.closest('[data-remove]');if(ch)cartChange(ch.dataset.change,Number(ch.dataset.delta));if(rm){delete state.cart[rm.dataset.remove];saveCart();renderCart();}});
     $('checkoutBtn').addEventListener('click',handleCheckout);
     $('addressBtn').addEventListener('click',openAddresses);
+    $('manageAddressesBtn').addEventListener('click',openAddresses);
+    $('newAddressBtn').addEventListener('click',()=>{
+      $('addressDetails').open = true;
+      $('addressStreet').focus();
+    });
     $('addressForm').addEventListener('submit',saveAddress);
     $('addressList').addEventListener('change', e => {if(e.target.name==='deliveryAddress')chooseAddress(e.target.value);});
     $('refreshQuote').addEventListener('click',()=>{if(state.selectedAddressId)chooseAddress(state.selectedAddressId);else toast('Cadastre um endereço para calcular o frete.');});
