@@ -36,6 +36,16 @@ public class Pedido {
     @Column(nullable = false)
     private BigDecimal total;
 
+    // Campos novos são opcionais para preservar pedidos de versões anteriores.
+    @Column(precision = 10, scale = 2)
+    private BigDecimal subtotal;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal frete;
+
+    @Column(name = "endereco_entrega", length = 700)
+    private String enderecoEntrega;
+
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ItemPedido> itens;
 

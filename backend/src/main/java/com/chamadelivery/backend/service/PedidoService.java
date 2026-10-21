@@ -15,8 +15,10 @@ public class PedidoService {
     private final PedidoRepository pedidos;
     private final ProdutoRepository produtos;
     private final UsuarioRepository usuarios;
-    public PedidoService(PedidoRepository pedidos, ProdutoRepository produtos, UsuarioRepository usuarios) {
-        this.pedidos = pedidos; this.produtos = produtos; this.usuarios = usuarios;
+    private final EntregaService entregas;
+    public PedidoService(PedidoRepository pedidos, ProdutoRepository produtos, UsuarioRepository usuarios,
+                         EntregaService entregas) {
+        this.pedidos = pedidos; this.produtos = produtos; this.usuarios = usuarios; this.entregas=entregas;
     }
     private Usuario usuarioPorEmail(String email) {
         return usuarios.findByEmail(email).orElseThrow(() ->
@@ -30,10 +32,23 @@ public class PedidoService {
         List<ItemPedidoResponseDTO> itens = pedido.getItens().stream()
                 .map(i -> new ItemPedidoResponseDTO(i.getId(), i.getProduto().getId(), i.getProduto().getNome(), i.getQuantidade(), i.getPrecoUnitario()))
                 .toList();
-        return new PedidoResponseDTO(pedido.getId(), pedido.getStatus(), pedido.getDataCriacao(), pedido.getTotal(), itens);
+        return new PedidoResponseDTO(pedido.getId(), pedido.getStatus(), pedido.getDataCriacao(), pedido.getTotal(), itens,
+                pedido.getSubtotal() == null ? pedido.getTotal() : pedido.getSubtotal(),
+                pedido.getFrete() == null ? BigDecimal.ZERO : pedido.getFrete(),
+                pedido.getEnderecoEntrega());
     }
     @Transactional
     public PedidoResponseDTO criar(String email, PedidoRequestDTO dto) {
+        return criarInterno(email,dto,null);
+    }
+    @Transactional
+    public PedidoResponseDTO checkoutTeste(String email, CheckoutRequestDTO body) {
+        if (body == null || body.getEnderecoId() == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Selecione um endereço");
+        PedidoRequestDTO dto=new PedidoRequestDTO(); dto.setItens(body.getItens());
+        return criarInterno(email,dto,body.getEnderecoId());
+    }
+    private PedidoResponseDTO criarInterno(String email, PedidoRequestDTO dto, Long enderecoId) {
         Usuario usuario = usuarioPorEmail(email);
         if (dto == null || dto.getItens() == null || dto.getItens().isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido precisa de itens");
@@ -66,7 +81,18 @@ public class PedidoService {
             total = total.add(produto.getPreco().multiply(BigDecimal.valueOf(quantidade)));
             produto.setEstoque(produto.getEstoque() - quantidade);
         }
-        pedido.setItens(itens); pedido.setTotal(total);
+        pedido.setItens(itens);
+        pedido.setSubtotal(total);
+        if (enderecoId != null) {
+            Endereco endereco = entregas.meuEndereco(email,enderecoId);
+            BigDecimal frete = entregas.fretePara(endereco);
+            pedido.setFrete(frete);
+            pedido.setEnderecoEntrega(EntregaService.resumoEndereco(endereco));
+            pedido.setTotal(total.add(frete));
+        } else {
+            pedido.setFrete(BigDecimal.ZERO);
+            pedido.setTotal(total);
+        }
         return resposta(pedidos.saveAndFlush(pedido));
     }
     @Transactional(readOnly = true)

@@ -27,7 +27,7 @@
   const categoryIcon = {'Todas':'▦','Cervejas':'♧','Destilados':'◧','Vinhos':'♢','Energéticos':'ϟ','Refrigerantes':'▣','Combos':'▤','Águas':'◈','Sucos':'◈'};
   const state = {
     products: [], demo: true, category: 'Todas', search: '',
-    cart: {}, auth: null, authMode: 'login', pendingCheckout: false
+    cart: {}, auth: null, authMode: 'login', pendingCheckout: false, pendingAddress: false, addresses: [], selectedAddressId: null, quote: null
   };
   // Carrinho é persistido no navegador; credenciais e JWT nunca vão para localStorage.
   try { state.cart = JSON.parse(localStorage.getItem('chama.cart.v1') || '{}') || {}; } catch { state.cart = {}; }
@@ -152,7 +152,7 @@
     const total = entries.reduce((sum, {p,quantity}) => sum + Number(p.preco) * quantity, 0);
     $('cartTotal').textContent = money(total);
     $('checkoutBtn').disabled = !entries.length;
-    $('checkoutBtn').textContent = state.demo ? 'Simular pedido →' : 'Criar pedido local de teste →';
+    $('checkoutBtn').textContent = state.demo ? 'Simular pedido →' : 'Escolher endereço e calcular frete →';
   }
   function cartChange(id, delta) {
     const p = getProduct(id); if (!p) return;
@@ -160,11 +160,12 @@
     if (quantity) state.cart[id] = quantity; else delete state.cart[id];
     saveCart(); renderCart();
   }
-  const overlays = ['cartDrawer','authModal','ordersModal'];
+  const overlays = ['cartDrawer','authModal','ordersModal','addressModal'];
   function closeOverlay() {
     overlays.forEach(id => $(id).hidden = true);
     $('backdrop').hidden = true;
     state.pendingCheckout = false;
+    state.pendingAddress = false;
     document.body.style.overflow = '';
   }
   function openOverlay(id) {
@@ -205,9 +206,10 @@
       if (!auth.token) throw new Error('Token ausente na resposta');
       state.auth = auth;
       sessionStore.set('chama.auth.v1',JSON.stringify(auth));
-      const returnToCart = state.pendingCheckout;
+      const returnToCheckout = state.pendingCheckout;
+      const returnToAddress = state.pendingAddress;
       updateAccount(); closeOverlay(); toast(`Olá, ${auth.nome || 'cliente'}!`);
-      if (returnToCart) openOverlay('cartDrawer');
+      if (returnToCheckout || returnToAddress) await openAddresses();
     } catch (error) {
       $('authError').textContent = error.status === 401 || error.status === 404 ? 'E-mail ou senha inválidos.' : `Não foi possível entrar: ${error.message}`;
     } finally { $('authSubmit').disabled = false; }
@@ -218,25 +220,120 @@
     openOverlay('ordersModal'); $('ordersContent').textContent = 'Carregando seus pedidos...';
     try {
       const orders = await jsonFetch('/pedidos', {headers:{Authorization:`Bearer ${state.auth.token}`}});
-      $('ordersContent').innerHTML = Array.isArray(orders) && orders.length ? orders.map(p => `<article class="order-card"><span class="order-status">${safe(p.status)}</span><h3>Pedido #${safe(p.id)}</h3><div class="order-meta">${safe((p.dataCriacao || '').replace('T',' ').slice(0,16))}</div><ul>${(p.itens || []).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)}</li>`).join('')}</ul><strong>${money(p.total)}</strong></article>`).join('') : '<p class="cart-empty">Você ainda não fez pedidos.</p>';
+      $('ordersContent').innerHTML = Array.isArray(orders) && orders.length ? orders.map(p => `<article class="order-card"><span class="order-status">${safe(p.status)}</span><h3>Pedido #${safe(p.id)}</h3><div class="order-meta">${safe((p.dataCriacao || '').replace('T',' ').slice(0,16))}</div><ul>${(p.itens || []).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)}</li>`).join('')}</ul><strong>${money(p.total)}</strong>${p.enderecoEntrega ? `<p class="order-address">Entrega: ${safe(p.enderecoEntrega)}<br>Subtotal ${money(p.subtotal)} · Frete ${money(p.frete)}</p>` : `<p class="order-address">Pedido antigo: sem endereço/frete</p>`}</article>`).join('') : '<p class="cart-empty">Você ainda não fez pedidos.</p>';
     } catch (error) { $('ordersContent').textContent = error.status === 401 ? 'Sua sessão expirou. Faça login novamente.' : `Não foi possível carregar os pedidos: ${error.message}`; }
   }
-  async function handleCheckout() {
-    const entries = cartLines(); if (!entries.length) return;
-    if (state.demo) {
-      state.cart = {}; saveCart(); closeOverlay(); toast('Pedido simulado! Nenhuma compra ou cobrança foi realizada.');
-      return;
-    }
-    if (!state.auth) { closeOverlay(); openAuth(); state.pendingCheckout = true; return; }
-    const message = 'VERSÃO DE TESTES: não há endereço, frete ou pagamento. Esta ação irá criar um pedido no seu banco LOCAL e descontar estoque. Use apenas em desenvolvimento. Continuar?';
-    if (!window.confirm(message)) return;
-    $('checkoutBtn').disabled = true;
+  const authorized = () => ({Authorization:`Bearer ${state.auth.token}`});
+  const subtotal = () => cartLines().reduce((sum,{p,quantity})=>sum + Number(p.preco)*quantity,0);
+  function labelAddress(a) { return `${a.logradouro}, ${a.numero} — ${a.bairro}, ${a.cidade}/${a.uf}`; }
+  function renderAddresses() {
+    $('addressList').innerHTML = state.addresses.length ? state.addresses.map(a =>
+      `<div class="address-entry"><label><input type="radio" name="deliveryAddress" value="${safe(a.id)}" ${String(state.selectedAddressId)===String(a.id)?'checked':''}><span>${safe(labelAddress(a))}<small>CEP ${safe(a.cep)}</small></span></label><button type="button" class="address-remove" data-delete-address="${safe(a.id)}" aria-label="Apagar endereço">Excluir</button></div>`).join('')
+      : '<p class="address-empty">Nenhum endereço salvo. Cadastre um para consultar bairros atendidos e frete.</p>';
+  }
+  function updateQuoteUI() {
+    const quote = state.quote;
+    $('checkoutSubtotal').textContent = money(subtotal());
+    $('checkoutTotal').textContent = quote ? money(subtotal()+Number(quote.frete)) : 'A calcular';
+    $('confirmCheckout').disabled = !quote || !cartLines().length || state.demo;
+    if (quote) $('shippingQuote').textContent = `✓ Entrega disponível em ${quote.bairro}, ${quote.cidade}/${quote.uf}. Frete: ${money(quote.frete)}.`;
+  }
+  async function chooseAddress(id) {
+    state.selectedAddressId = Number(id);
+    state.quote = null;
+    renderAddresses();
+    $('shippingQuote').textContent = 'Calculando frete...';
+    updateQuoteUI();
     try {
-      const result = await jsonFetch('/pedidos', {method:'POST',headers:{Authorization:`Bearer ${state.auth.token}`},body:JSON.stringify({itens:entries.map(({p,quantity})=>({produtoId:p.id,quantidade:quantity}))})});
-      state.cart = {}; saveCart(); closeOverlay(); toast(`Pedido de teste #${result.id} criado! Total: ${money(result.total)}`); await loadProducts();
+      const quote = await jsonFetch(`/entrega/cotacao?enderecoId=${encodeURIComponent(id)}`, {headers:authorized()});
+      if (String(state.selectedAddressId) !== String(id)) return;
+      state.quote = quote;
+      updateQuoteUI();
+      const current = state.addresses.find(a=>String(a.id)===String(id));
+      if (current) $('deliveryLocation').textContent = `${current.bairro}, ${current.cidade}`;
     } catch (error) {
-      toast(error.status === 401 ? 'Sessão expirada. Entre novamente.' : `Não foi possível criar o pedido: ${error.message}`);
-    } finally { $('checkoutBtn').disabled = false; }
+      if (String(state.selectedAddressId) !== String(id)) return;
+      $('shippingQuote').textContent = error.message || 'Não foi possível calcular o frete.';
+      updateQuoteUI();
+    }
+  }
+  async function openAddresses() {
+    if (state.demo) { toast('Cadastro de endereço só funciona com Spring Boot e MySQL ligados.'); return; }
+    if (!state.auth) { closeOverlay(); openAuth(); state.pendingAddress=true; return; }
+    openOverlay('addressModal');
+    $('addressError').textContent = '';
+    $('addressList').textContent = 'Carregando endereços...';
+    state.quote = null;
+    $('shippingQuote').textContent = 'Selecione um endereço para calcular o frete.';
+    updateQuoteUI();
+    try {
+      state.addresses = await jsonFetch('/enderecos',{headers:authorized()});
+      renderAddresses();
+      if (state.addresses.length) {
+        if (!state.addresses.some(a=>a.id===state.selectedAddressId)) state.selectedAddressId=state.addresses[0].id;
+        await chooseAddress(state.selectedAddressId);
+      } else {
+        state.selectedAddressId=null;
+        $('addressDetails').open=true;
+      }
+    } catch (error) { $('addressList').textContent=''; $('addressError').textContent=`Falha ao carregar endereços: ${error.message}`; }
+  }
+  async function saveAddress(event) {
+    event.preventDefault();
+    $('addressSave').disabled=true; $('addressError').textContent='';
+    const form=new FormData($('addressForm'));
+    const body=Object.fromEntries(form.entries());
+    try {
+      const data=await jsonFetch('/enderecos',{method:'POST',headers:authorized(),body:JSON.stringify(body)});
+      state.addresses.unshift(data);
+      $('addressDetails').open=false;
+      $('addressForm').reset();
+      await chooseAddress(data.id);
+      toast('Endereço salvo!');
+    } catch(error) { $('addressError').textContent=`Não foi possível salvar: ${error.message}`; }
+    finally { $('addressSave').disabled=false; }
+  }
+  async function removeAddress(id) {
+    if (!confirm('Excluir este endereço da sua lista? Pedidos anteriores manterão o endereço registrado.')) return;
+    try {
+      await fetchDeleteAddress(id);
+      state.addresses = state.addresses.filter(a=>String(a.id)!==String(id));
+      if (String(state.selectedAddressId)===String(id)) {
+        state.selectedAddressId=null; state.quote=null;
+        $('deliveryLocation').textContent='Área de entrega a definir';
+        $('shippingQuote').textContent='Selecione um endereço para calcular o frete.';
+      }
+      renderAddresses(); updateQuoteUI();
+      if (state.addresses.length && !state.selectedAddressId) await chooseAddress(state.addresses[0].id);
+    } catch(error) { $('addressError').textContent=`Falha ao excluir: ${error.message}`; }
+  }
+  async function fetchDeleteAddress(id) {
+    const response=await fetch(`/enderecos/${encodeURIComponent(id)}`,{method:'DELETE',headers:authorized()});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  }
+  async function handleCheckout() {
+    if (!cartLines().length) return;
+    if (state.demo) {
+      state.cart={};saveCart();closeOverlay();toast('Pedido simulado! Nenhuma compra ou cobrança realizada.');return;
+    }
+    if (!state.auth) {closeOverlay();openAuth();state.pendingCheckout=true;return;}
+    await openAddresses();
+  }
+  async function confirmTestOrder() {
+    if (!state.quote || !state.selectedAddressId || !cartLines().length) return;
+    if (!window.confirm('CRIAR PEDIDO DE TESTE no banco local? Esta ação desconta o estoque. Não há pagamento ou entrega real.')) return;
+    $('confirmCheckout').disabled=true;
+    try {
+      const entries=cartLines();
+      const result=await jsonFetch('/pedidos/checkout-teste',{method:'POST',headers:authorized(),body:JSON.stringify({
+        enderecoId:state.selectedAddressId,
+        itens:entries.map(({p,quantity})=>({produtoId:p.id,quantidade:quantity}))
+      })});
+      state.cart={};saveCart();closeOverlay();toast(`Pedido de teste #${result.id} criado! Frete ${money(result.frete)} · Total ${money(result.total)}`);
+      await loadProducts();
+    } catch(error) {
+      $('addressError').textContent=error.status===401?'Sessão expirada. Faça login novamente.':`Pedido não criado: ${error.message}`;
+    } finally { updateQuoteUI(); }
   }
   function bind() {
     $('searchInput').addEventListener('input',e=>{state.search=e.target.value;renderProducts();});
@@ -248,6 +345,12 @@
     $('sidebarItems').addEventListener('click',e=>{const ch=e.target.closest('[data-change]');if(ch)cartChange(ch.dataset.change,Number(ch.dataset.delta));});
     $('cartItems').addEventListener('click',e=>{const ch=e.target.closest('[data-change]');const rm=e.target.closest('[data-remove]');if(ch)cartChange(ch.dataset.change,Number(ch.dataset.delta));if(rm){delete state.cart[rm.dataset.remove];saveCart();renderCart();}});
     $('checkoutBtn').addEventListener('click',handleCheckout);
+    $('addressBtn').addEventListener('click',openAddresses);
+    $('addressForm').addEventListener('submit',saveAddress);
+    $('addressList').addEventListener('change', e => {if(e.target.name==='deliveryAddress')chooseAddress(e.target.value);});
+    $('refreshQuote').addEventListener('click',()=>{if(state.selectedAddressId)chooseAddress(state.selectedAddressId);else toast('Cadastre um endereço para calcular o frete.');});
+    $('addressList').addEventListener('click', e => {const b=e.target.closest('[data-delete-address]');if(b)removeAddress(b.dataset.deleteAddress);});
+    $('confirmCheckout').addEventListener('click',confirmTestOrder);
     $('ordersBtn').addEventListener('click',showOrders);
     $('mobileOrdersBtn').addEventListener('click',showOrders);
     function accountAction(){

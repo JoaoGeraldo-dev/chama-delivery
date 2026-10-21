@@ -14,9 +14,9 @@
   <header class="site-header">
     <div class="header-inner wrap">
       <a href="#inicio" class="logo" aria-label="Chama Delivery, início"><img src="assets/img/chama-garrafa.png" alt="" width="54" height="60"></a>
-      <div class="delivery-tag" title="Área de atendimento será definida antes da inauguração">
-        <span class="pin-icon" aria-hidden="true">⌖</span><span><small>Entregar em</small><b>Área de entrega a definir <span class="chevron">⌄</span></b></span>
-      </div>
+      <button class="delivery-tag" id="addressBtn" type="button" title="Escolher endereço para entrega">
+        <span class="pin-icon" aria-hidden="true">⌖</span><span><small>Entregar em</small><b><span id="deliveryLocation">Área de entrega a definir</span> <span class="chevron">⌄</span></b></span>
+      </button>
       <label class="header-search"><span aria-hidden="true">⌕</span><input type="search" id="searchInput" placeholder="Buscar cerveja, whisky, refrigerante..." aria-label="Buscar bebidas"></label>
       <div class="header-actions">
         <button id="ordersBtn" class="nav-button" type="button" title="Meus pedidos"><span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Pedidos</span></button>
@@ -66,10 +66,31 @@
   <aside id="cartDrawer" class="drawer" role="dialog" aria-label="Meu carrinho" aria-modal="true" hidden>
     <div class="drawer-head"><div><span class="section-kicker">CHAMA DELIVERY</span><h2>Seu carrinho</h2></div><button class="close-btn" type="button" data-close aria-label="Fechar">×</button></div>
     <div class="drawer-content"><div id="cartItems"></div></div>
-    <div class="drawer-footer"><div class="total-line"><span>Subtotal (sem frete)</span><strong id="cartTotal">R$ 0,00</strong></div><p id="checkoutDisclaimer">Protótipo: ainda não calculamos frete, endereço ou pagamento. Nenhuma compra comercial é realizada por esta interface.</p><button id="checkoutBtn" class="primary-btn" type="button">Simular pedido →</button></div>
+    <div class="drawer-footer"><div class="total-line"><span>Subtotal (sem frete)</span><strong id="cartTotal">R$ 0,00</strong></div><p id="checkoutDisclaimer">O frete será calculado após escolher um endereço. Somente pedidos de teste, sem pagamento.</p><button id="checkoutBtn" class="primary-btn" type="button">Escolher endereço →</button></div>
   </aside>
 
   <section id="authModal" class="modal" role="dialog" aria-modal="true" aria-label="Entrar ou cadastrar" hidden><div class="modal-head"><div class="modal-logo"><img src="assets/img/chama-garrafa.png" width="38" height="45" alt=""> CHAMA DELIVERY</div><button class="close-btn" data-close aria-label="Fechar" type="button">×</button></div><h2 id="authTitle">Bem-vindo de volta!</h2><p id="authSubtitle" class="modal-subtitle">Entre para acompanhar seus pedidos.</p><div class="auth-tabs" role="group" aria-label="Tipo de acesso"><button id="loginTab" class="active" type="button">Entrar</button><button id="signupTab" type="button">Criar conta</button></div><form id="authForm"><label id="nameGroup" hidden>Seu nome<input name="nome" id="nameInput" autocomplete="name" placeholder="Como podemos te chamar?"></label><label>E-mail<input type="email" name="email" id="emailInput" autocomplete="email" placeholder="seuemail@exemplo.com" required></label><label>Senha<input type="password" name="senha" id="passwordInput" autocomplete="current-password" placeholder="Sua senha" required minlength="6"></label><div id="authError" class="form-error" role="alert"></div><button id="authSubmit" class="primary-btn" type="submit">Entrar na minha conta →</button></form><p class="small-print">Ambiente de testes. Não use senhas reais ou dados pessoais sensíveis.</p></section>
+
+  <section id="addressModal" class="modal address-modal" role="dialog" aria-modal="true" aria-label="Endereço e frete" hidden>
+    <div class="modal-head"><div><span class="section-kicker">ENTREGA LOCAL</span><h2>Endereço e frete</h2></div><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div>
+    <p class="modal-subtitle">O frete é calculado conforme os bairros configurados pela adega. Valores e cobertura são de teste.</p>
+    <div id="addressList" class="address-list" role="group" aria-label="Meus endereços"></div>
+    <div id="addressError" class="form-error" role="alert"></div>
+    <details id="addressDetails" class="address-details"><summary>+ Adicionar um endereço</summary>
+      <form id="addressForm" class="address-form">
+        <label>Rua / avenida<input id="addressStreet" name="logradouro" required maxlength="160" autocomplete="address-line1" placeholder="Ex.: Rua das Flores"></label>
+        <div class="address-row"><label>Número<input name="numero" id="addressNumber" required maxlength="20" placeholder="Ex.: 120 ou S/N"></label><label>Complemento<input name="complemento" id="addressComplement" maxlength="100" placeholder="Apto, casa..."></label></div>
+        <div class="address-row"><label>Bairro<input name="bairro" id="addressNeighborhood" required maxlength="90" placeholder="Bairro atendido"></label><label>Cidade<input name="cidade" id="addressCity" required maxlength="90" placeholder="Cidade"></label></div>
+        <div class="address-row"><label>UF<input name="uf" id="addressState" required maxlength="2" pattern="[a-zA-Z]{2}" placeholder="MG"></label><label>CEP<input name="cep" id="addressZip" required inputmode="numeric" pattern="[0-9]{5}-?[0-9]{3}" placeholder="00000-000"></label></div>
+        <label>Referência (opcional)<input name="referencia" id="addressReference" maxlength="160" placeholder="Próximo a..."></label>
+        <button type="submit" id="addressSave" class="primary-btn">Salvar endereço</button>
+      </form>
+    </details>
+    <div class="shipping-quote" id="shippingQuote" role="status" aria-live="polite">Selecione um endereço para calcular o frete.</div><button id="refreshQuote" type="button" class="outline-btn">↻ Recalcular frete</button>
+    <div class="quote-total"><span>Subtotal: <strong id="checkoutSubtotal">R$ 0,00</strong></span><span>Total de teste: <strong id="checkoutTotal">A calcular</strong></span></div>
+    <button id="confirmCheckout" class="primary-btn" type="button" disabled>Confirmar pedido de teste →</button>
+    <p class="small-print">Esta etapa não cobra nem processa pagamentos. Confirmar cria um pedido no banco local e desconta o estoque. Não há pedido comercial.</p>
+  </section>
   <section id="ordersModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Meus pedidos" hidden><div class="modal-head"><h2>Meus pedidos</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div><div id="ordersContent"></div></section>
   <section id="ageModal" class="age-overlay" role="dialog" aria-modal="true" aria-label="Confirmação de maioridade" hidden><div class="age-card"><img src="assets/img/chama-garrafa.png" width="86" height="100" alt="Logo Chama Delivery"><div class="age-badge">ACESSO +18</div><h2>Você tem 18 anos<br>ou mais?</h2><p>O Chama Delivery é destinado exclusivamente a maiores de idade.</p><button id="ageYes" class="primary-btn" type="button">Sim, tenho 18 anos ou mais</button><button id="ageNo" class="age-no" type="button">Não tenho 18 anos</button><small>Esta etapa não substitui a verificação de identidade e idade na entrega.</small></div></section>
   <script src="assets/app.js" defer></script>

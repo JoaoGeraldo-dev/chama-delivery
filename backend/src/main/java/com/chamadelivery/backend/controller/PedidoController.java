@@ -1,6 +1,8 @@
 package com.chamadelivery.backend.controller;
 
 import com.chamadelivery.backend.dto.PedidoRequestDTO;
+import com.chamadelivery.backend.dto.CheckoutRequestDTO;
+import jakarta.validation.Valid;
 import com.chamadelivery.backend.dto.PedidoResponseDTO;
 import com.chamadelivery.backend.service.PedidoService;
 import org.springframework.security.core.Authentication;
@@ -21,6 +23,12 @@ public class PedidoController {
         String email = authentication.getName();
 
         return pedidoService.criar(email, dto);
+    }
+    // Checkout local: calcula taxa no servidor e grava cópia do endereço no pedido.
+    // Não processa pagamento: uso somente em desenvolvimento.
+    @PostMapping("/checkout-teste")
+    public PedidoResponseDTO checkoutTeste(@Valid @RequestBody CheckoutRequestDTO dto, Authentication authentication) {
+        return pedidoService.checkoutTeste(authentication.getName(),dto);
     }
     @GetMapping
     public List<PedidoResponseDTO> listarMeusPedidos(Authentication authentication) {

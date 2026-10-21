@@ -22,6 +22,7 @@ public class SecurityConfig {
 
                         // Interface pública + catálogo de consulta. Escrita continua restrita ao ADMIN.
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/favicon.ico", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/entrega/zonas").permitAll()
                         .requestMatchers(HttpMethod.GET, "/produtos", "/produtos/**", "/categorias", "/categorias/**").permitAll()
 
                         // Cadastro e login são públicos
