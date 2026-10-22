@@ -14,3 +14,13 @@
 .order-prices p{font-size:11px;color:#bdbdbd;margin:4px 0}.order-prices{max-width:520px}
 @media(max-width:800px){.zone-form{grid-template-columns:1fr 1fr}.zone-form .zone-active{grid-column:1/-1}}
 @media(max-width:500px){.zone-form{grid-template-columns:1fr}.zone-actions{flex-direction:column}.zone-card{flex-wrap:wrap}}
+
+/* V07: controle de histórico e motoboys */
+.order-filter{display:flex;gap:16px;justify-content:space-between;align-items:center;margin:12px 0 20px;flex-wrap:wrap;color:#aaa}
+.order-filter label{display:flex;gap:9px;align-items:center;margin:0;cursor:pointer}
+.order-filter input{width:18px;height:18px;margin:0;accent-color:#ffaf09}
+.assign-row{display:flex;gap:10px;align-items:end;flex-wrap:wrap;border-top:1px solid #242424;margin-top:13px;padding-top:12px}
+.assign-row label{margin:0;flex:1;min-width:150px}
+.assign-row select{display:block;width:100%;margin-top:6px;background:#080808;color:#fff;border:1px solid #555;border-radius:9px;padding:11px}
+.motoboy-form{grid-template-columns:1fr 1fr 1fr}
+@media(max-width:700px){.motoboy-form{grid-template-columns:1fr}}

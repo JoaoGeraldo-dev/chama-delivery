@@ -63,6 +63,9 @@ public class SecurityConfig {
                         // O painel pode ser aberto como página, mas a API de administração exige ADMIN.
                         .requestMatchers(HttpMethod.GET, "/admin.html", "/assets/admin.js", "/assets/admin.css").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
+                        // Motoboy só acessa suas próprias entregas via JWT; não existe cadastro público.
+                        .requestMatchers(HttpMethod.GET, "/motoboy.html", "/assets/motoboy.js", "/assets/motoboy.css").permitAll()
+                        .requestMatchers("/entregador/**").hasRole("ENTREGADOR")
                         // Qualquer outra rota exige login
                         .anyRequest().authenticated()
                 )

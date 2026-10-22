@@ -15,5 +15,6 @@ public class ProdutoRequestDTO {
     private Integer estoque;
     private String imagemUrl;
     private Boolean ativo;
+    private Boolean alcoolico;
     private Long categoriaId;
 }

@@ -1,4 +1,4 @@
-/* Chama Delivery V06.1 — endereços acessíveis pela página inicial; sem dependências externas. */
+/* Chama Delivery V07.2 — endereços acessíveis pela página inicial; sem dependências externas. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -24,15 +24,62 @@
     makeDemo(512,'Guaraná Antarctica','Lata 350ml',4.50,0,'Refrigerantes','guarana'),
     makeDemo(513,'Suco de Uva','Garrafa 1 litro',12.90,7,'Sucos','suco')
   ];
+  // A classificação enviada pela API sempre prevalece; categorias legadas têm uma lista segura.
+  const categoriasNaoAlcoolicas = new Set(['refrigerantes','refrigerante','sucos','suco','agua','aguas','energeticos','energetico','isotonicos','isotonico','chas','cha','cafes','cafe','gelo']);
+  function requiresAdult(p) {
+    if (typeof p.restritoMaioridade === 'boolean') return p.restritoMaioridade;
+    if (typeof p.alcoolico === 'boolean') return p.alcoolico;
+    const categoria = String(p.categoria?.nome || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+    return !categoriasNaoAlcoolicas.has(categoria);
+  }
+  const isMinor = () => state.ageStatus?.dataNascimentoInformada === true && !state.ageStatus.maioridadeConfirmada;
+  function applyAgeRestrictions() {
+    if (isMinor()) {
+      let removed = false;
+      Object.keys(state.cart).forEach(id => { if (requiresAdult(getProduct(id)||{})) {delete state.cart[id]; removed=true;} });
+      if (removed) {saveCart();toast('Itens com álcool foram removidos do carrinho: sua conta é menor de 18 anos.');}
+    }
+    renderCategories();renderProducts();renderCart();
+  }
+  async function refreshAgeStatus() {
+    if (!state.auth || state.demo) {state.ageStatus=null;applyAgeRestrictions();return;}
+    const loginDaConsulta = state.auth.token;
+    let resultado = null;
+    try { resultado = await jsonFetch('/usuarios/maioridade',{headers:authorized()}); }
+    catch { /* Conta atual pode continuar sem a confirmação de idade. */ }
+    if (state.auth?.token !== loginDaConsulta) return;
+    state.ageStatus=resultado;
+    applyAgeRestrictions();
+  }
   const categoryIcon = {'Todas':'▦','Cervejas':'♧','Destilados':'◧','Vinhos':'♢','Energéticos':'ϟ','Refrigerantes':'▣','Combos':'▤','Águas':'◈','Sucos':'◈'};
   const state = {
     products: [], demo: true, category: 'Todas', search: '',
-    cart: {}, auth: null, authMode: 'login', pendingCheckout: false, pendingAddress: false, addresses: [], selectedAddressId: null, quote: null
+    cart: {}, auth: null, ageStatus: null, authMode: 'login', pendingCheckout: false, pendingAddress: false, addresses: [], selectedAddressId: null, quote: null
   };
   // Carrinho é persistido no navegador; credenciais e JWT nunca vão para localStorage.
   try { state.cart = JSON.parse(localStorage.getItem('chama.cart.v1') || '{}') || {}; } catch { state.cart = {}; }
   try { state.auth = JSON.parse(sessionStore.get('chama.auth.v1') || 'null'); } catch { state.auth = null; }
   try { state.favorites = new Set(JSON.parse(localStorage.getItem('chama.favorites.v1') || '[]')); } catch { state.favorites = new Set(); }
+
+  // Não exibir dados da sessão anterior ao trocar de conta no mesmo navegador.
+  function limparDadosDeEnderecoDaSessao() {
+    state.addresses = [];
+    state.selectedAddressId = null;
+    state.quote = null;
+    state.pendingAddress = false;
+    state.pendingCheckout = false;
+    $('deliveryLocation').textContent = 'Área de entrega a definir';
+    $('addressList').textContent = '';
+    $('ordersContent').textContent = '';
+    $('shippingQuote').textContent = 'Selecione um endereço para calcular o frete.';
+    $('addressError').textContent = '';
+    $('addressForm').reset();
+    $('addressDetails').open = false;
+    $('addressShortcutStatus').textContent = state.auth
+      ? 'Clique em Cadastrar endereço para consultar o valor de entrega.'
+      : 'Entre ou cadastre-se para salvar um endereço e consultar o frete.';
+    updateQuoteUI();
+  }
 
   let noticeTimer;
   function toast(text) {
@@ -75,7 +122,8 @@
     renderSidebar();
   }
   function renderCategories() {
-    const cats = [...new Set(state.products.map(p => p.categoria?.nome || 'Outros'))];
+    const cats = [...new Set(state.products.filter(p => !isMinor() || !requiresAdult(p)).map(p => p.categoria?.nome || 'Outros'))];
+    if (isMinor() && state.category !== 'Todas' && !cats.includes(state.category)) state.category = 'Todas';
     if (state.category !== 'Todas' && !cats.includes(state.category)) state.category = 'Todas';
     const order = ['Cervejas','Destilados','Vinhos','Energéticos','Refrigerantes','Combos'];
     cats.sort((a,b) => (order.indexOf(a)<0 ? 100 : order.indexOf(a)) - (order.indexOf(b)<0 ? 100 : order.indexOf(b)));
@@ -83,8 +131,10 @@
   }
   function renderProducts() {
     const term = state.search.trim().toLocaleLowerCase('pt-BR');
-    const list = state.products.filter(p => (state.category === 'Todas' || (p.categoria?.nome || 'Outros') === state.category) && `${p.nome} ${p.descricao || ''}`.toLocaleLowerCase('pt-BR').includes(term));
-    $('catalogMessage').textContent = `${list.length} ${list.length===1?'produto':'produtos'}`;
+    const list = state.products.filter(p => (!isMinor() || !requiresAdult(p)) &&
+      (state.category === 'Todas' || (p.categoria?.nome || 'Outros') === state.category) &&
+      `${p.nome} ${p.descricao || ''}`.toLocaleLowerCase('pt-BR').includes(term));
+    $('catalogMessage').textContent = `${list.length} ${list.length===1?'produto':'produtos'}${isMinor() ? ' sem álcool · conta menor de 18 anos' : ''}`;
     $('productGrid').innerHTML = list.length ? list.map(p => {
       const stock = Number(p.estoque) || 0;
       return `<article class="product-card"><div class="product-picture">${visual(p)}<span class="product-tag ${stock<=0?'out':''}">${stock <= 0 ? 'Esgotado' : 'Disponível'}</span><button type="button" class="favorite ${state.favorites.has(String(p.id))?'active':''}" data-favorite="${safe(p.id)}" aria-label="${state.favorites.has(String(p.id))?'Remover dos':'Adicionar aos'} favoritos: ${safe(p.nome)}" title="Favoritar">${state.favorites.has(String(p.id))?'♥':'♡'}</button></div><div class="product-body"><span class="product-category">${safe(p.categoria?.nome || 'Bebidas')}</span><h3>${safe(p.nome)}</h3><p class="product-desc">${safe(p.descricao || '')}</p><div class="product-bottom"><span class="product-price">${money(p.preco)}</span><button class="add-btn" type="button" aria-label="Adicionar ${safe(p.nome)} ao carrinho" data-add="${safe(p.id)}" ${stock <= 0 ? 'disabled' : ''}>+</button></div></div></article>`;
@@ -125,11 +175,13 @@
     // Evita carregar quantidades inválidas vindas de sessões com catálogo diferente.
     Object.keys(state.cart).forEach(id => { const p=getProduct(id); if(!p || p.estoque <= 0) delete state.cart[id]; else state.cart[id] = Math.min(Number(state.cart[id]) || 0, Number(p.estoque)); });
     saveCart();
-    renderCategories(); renderProducts();
+    applyAgeRestrictions();
+    if (state.auth && !state.ageStatus) refreshAgeStatus();
   }
   function addToCart(id) {
     const p = getProduct(id);
     if (!p) return;
+    if (isMinor() && requiresAdult(p)) {toast('Bebidas alcoólicas só podem ser compradas por maiores de 18 anos.');return;}
     if (Number(state.cart[id] || 0) >= Number(p.estoque || 0)) { toast('Você atingiu o estoque disponível.'); return; }
     state.cart[id] = (Number(state.cart[id]) || 0) + 1;
     saveCart();
@@ -156,6 +208,7 @@
   }
   function cartChange(id, delta) {
     const p = getProduct(id); if (!p) return;
+    if (isMinor() && requiresAdult(p)) {toast('Produto exclusivo para maiores de 18 anos.');return;}
     const quantity = Math.max(0,Math.min(Number(p.estoque)||0,(Number(state.cart[id])||0)+delta));
     if (quantity) state.cart[id] = quantity; else delete state.cart[id];
     saveCart(); renderCart();
@@ -180,6 +233,20 @@
     $('accountBtn').title = state.auth ? 'Sair da conta (clique para sair)' : 'Entrar na conta';
     if (!state.auth) $('addressShortcutStatus').textContent = 'Entre ou cadastre-se para salvar um endereço e consultar o frete.';
     else if (!state.quote) $('addressShortcutStatus').textContent = 'Clique em Cadastrar endereço para consultar o valor de entrega.';
+  }
+  // Login feito na loja por um ENTREGADOR deve abrir o painel exclusivo.
+  // A tela de motoboy utiliza uma chave de sessão separada da loja.
+  function redirecionarEntregador(auth) {
+    if (auth?.role !== 'ENTREGADOR' || !auth.token) return false;
+    sessionStore.set('chama.entregador.auth.v1', auth.token);
+    sessionStore.remove('chama.auth.v1');
+    state.auth = null;
+    state.ageStatus = null;
+    limparDadosDeEnderecoDaSessao();
+    state.cart = {};
+    saveCart();
+    location.replace('/motoboy.html');
+    return true;
   }
   function setAuthMode(mode) {
     state.authMode = mode;
@@ -208,11 +275,14 @@
       }
       const auth = await jsonFetch('/usuarios/login', { method:'POST', body:JSON.stringify({email,senha}) });
       if (!auth.token) throw new Error('Token ausente na resposta');
-      state.auth = auth;
-      sessionStore.set('chama.auth.v1',JSON.stringify(auth));
+      if (redirecionarEntregador(auth)) return;
       const returnToCheckout = state.pendingCheckout;
       const returnToAddress = state.pendingAddress;
-      updateAccount(); closeOverlay(); toast(`Olá, ${auth.nome || 'cliente'}!`);
+      state.auth = auth;
+      limparDadosDeEnderecoDaSessao();
+      sessionStore.set('chama.auth.v1',JSON.stringify(auth));
+      state.ageStatus=null;
+      updateAccount(); closeOverlay(); await refreshAgeStatus(); toast(`Olá, ${auth.nome || 'cliente'}!`);
       if (returnToCheckout || returnToAddress) await openAddresses();
     } catch (error) {
       $('authError').textContent = error.status === 401 || error.status === 404 ? 'E-mail ou senha inválidos.' : `Não foi possível entrar: ${error.message}`;
@@ -222,10 +292,15 @@
     if (state.demo) { toast('Meus pedidos estará disponível quando o backend estiver rodando.'); return; }
     if (!state.auth) { openAuth(); return; }
     openOverlay('ordersModal'); $('ordersContent').textContent = 'Carregando seus pedidos...';
+    const loginDaConsulta = state.auth.token;
     try {
-      const orders = await jsonFetch('/pedidos', {headers:{Authorization:`Bearer ${state.auth.token}`}});
+      const orders = await jsonFetch('/pedidos', {headers:{Authorization:`Bearer ${loginDaConsulta}`},cache:'no-store'});
+      if (state.auth?.token !== loginDaConsulta) return;
       $('ordersContent').innerHTML = Array.isArray(orders) && orders.length ? orders.map(p => `<article class="order-card"><span class="order-status">${safe(p.status)}</span><h3>Pedido #${safe(p.id)}</h3><div class="order-meta">${safe((p.dataCriacao || '').replace('T',' ').slice(0,16))}</div><ul>${(p.itens || []).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)}</li>`).join('')}</ul><strong>${money(p.total)}</strong>${p.enderecoEntrega ? `<p class="order-address">Entrega: ${safe(p.enderecoEntrega)}<br>Subtotal ${money(p.subtotal)} · Frete ${money(p.frete)}</p>` : `<p class="order-address">Pedido antigo: sem endereço/frete</p>`}</article>`).join('') : '<p class="cart-empty">Você ainda não fez pedidos.</p>';
-    } catch (error) { $('ordersContent').textContent = error.status === 401 ? 'Sua sessão expirou. Faça login novamente.' : `Não foi possível carregar os pedidos: ${error.message}`; }
+    } catch (error) {
+      if (state.auth?.token !== loginDaConsulta) return;
+      $('ordersContent').textContent = error.status === 401 ? 'Sua sessão expirou. Faça login novamente.' : `Não foi possível carregar os pedidos: ${error.message}`;
+    }
   }
   const authorized = () => ({Authorization:`Bearer ${state.auth.token}`});
   const subtotal = () => cartLines().reduce((sum,{p,quantity})=>sum + Number(p.preco)*quantity,0);
@@ -239,7 +314,8 @@
     const quote = state.quote;
     $('checkoutSubtotal').textContent = money(subtotal());
     $('checkoutTotal').textContent = quote ? money(subtotal()+Number(quote.frete)) : 'A calcular';
-    $('confirmCheckout').disabled = !quote || !cartLines().length || state.demo;
+    $('confirmCheckout').disabled = !quote || !cartLines().length || state.demo ||
+      (isMinor() && cartLines().some(({p}) => requiresAdult(p)));
     if (quote) $('shippingQuote').textContent = `✓ Entrega disponível em ${quote.bairro}, ${quote.cidade}/${quote.uf}. Frete: ${money(quote.frete)}.`;
   }
   async function chooseAddress(id) {
@@ -248,9 +324,10 @@
     renderAddresses();
     $('shippingQuote').textContent = 'Calculando frete...';
     updateQuoteUI();
+    const tokenDaConsulta = state.auth?.token;
     try {
-      const quote = await jsonFetch(`/entrega/cotacao?enderecoId=${encodeURIComponent(id)}`, {headers:authorized()});
-      if (String(state.selectedAddressId) !== String(id)) return;
+      const quote = await jsonFetch(`/entrega/cotacao?enderecoId=${encodeURIComponent(id)}`, {headers:authorized(),cache:'no-store'});
+      if (state.auth?.token !== tokenDaConsulta || String(state.selectedAddressId) !== String(id)) return;
       state.quote = quote;
       updateQuoteUI();
       const current = state.addresses.find(a=>String(a.id)===String(id));
@@ -260,7 +337,7 @@
         $('manageAddressesBtn').innerHTML = 'Gerenciar endereços <span aria-hidden="true">→</span>';
       }
     } catch (error) {
-      if (String(state.selectedAddressId) !== String(id)) return;
+      if (state.auth?.token !== tokenDaConsulta || String(state.selectedAddressId) !== String(id)) return;
       $('shippingQuote').textContent = error.message || 'Não foi possível calcular o frete.';
       $('addressShortcutStatus').textContent = 'Endereço salvo. Consulte a cobertura ou peça ao ADMIN para cadastrar o bairro.';
       updateQuoteUI();
@@ -276,8 +353,11 @@
     state.quote = null;
     $('shippingQuote').textContent = 'Selecione um endereço para calcular o frete.';
     updateQuoteUI();
+    const tokenDaConsulta = state.auth.token;
     try {
-      state.addresses = await jsonFetch('/enderecos',{headers:authorized()});
+      const enderecosDaConta = await jsonFetch('/enderecos',{headers:authorized(),cache:'no-store'});
+      if (state.auth?.token !== tokenDaConsulta) return;
+      state.addresses = enderecosDaConta;
       renderAddresses();
       if (state.addresses.length) {
         if (!state.addresses.some(a=>a.id===state.selectedAddressId)) state.selectedAddressId=state.addresses[0].id;
@@ -287,27 +367,39 @@
         $('addressDetails').open=true;
         $('addressShortcutStatus').textContent = 'Nenhum endereço salvo. Clique em Cadastrar endereço para começar.';
       }
-    } catch (error) { $('addressList').textContent=''; $('addressError').textContent=`Falha ao carregar endereços: ${error.message}`; }
+    } catch (error) {
+      if (state.auth?.token !== tokenDaConsulta) return;
+      $('addressList').textContent='';
+      $('addressError').textContent=`Falha ao carregar endereços: ${error.message}`;
+    }
   }
   async function saveAddress(event) {
     event.preventDefault();
     $('addressSave').disabled=true; $('addressError').textContent='';
+    const loginQueSalvou = state.auth?.token;
+    if (!loginQueSalvou) { $('addressSave').disabled=false; return; }
     const form=new FormData($('addressForm'));
     const body=Object.fromEntries(form.entries());
     try {
       const data=await jsonFetch('/enderecos',{method:'POST',headers:authorized(),body:JSON.stringify(body)});
+      if (state.auth?.token !== loginQueSalvou) return;
       state.addresses.unshift(data);
       $('addressDetails').open=false;
       $('addressForm').reset();
       await chooseAddress(data.id);
       toast('Endereço salvo!');
-    } catch(error) { $('addressError').textContent=`Não foi possível salvar: ${error.message}`; }
-    finally { $('addressSave').disabled=false; }
+    } catch(error) {
+      if (state.auth?.token === loginQueSalvou)
+        $('addressError').textContent=`Não foi possível salvar: ${error.message}`;
+    } finally { $('addressSave').disabled=false; }
   }
   async function removeAddress(id) {
     if (!confirm('Excluir este endereço da sua lista? Pedidos anteriores manterão o endereço registrado.')) return;
+    const loginQueExcluiu = state.auth?.token;
+    if (!loginQueExcluiu) return;
     try {
       await fetchDeleteAddress(id);
+      if (state.auth?.token !== loginQueExcluiu) return;
       state.addresses = state.addresses.filter(a=>String(a.id)!==String(id));
       if (String(state.selectedAddressId)===String(id)) {
         state.selectedAddressId=null; state.quote=null;
@@ -317,7 +409,10 @@
       }
       renderAddresses(); updateQuoteUI();
       if (state.addresses.length && !state.selectedAddressId) await chooseAddress(state.addresses[0].id);
-    } catch(error) { $('addressError').textContent=`Falha ao excluir: ${error.message}`; }
+    } catch(error) {
+      if (state.auth?.token === loginQueExcluiu)
+        $('addressError').textContent=`Falha ao excluir: ${error.message}`;
+    }
   }
   async function fetchDeleteAddress(id) {
     const response=await fetch(`/enderecos/${encodeURIComponent(id)}`,{method:'DELETE',headers:authorized()});
@@ -332,20 +427,32 @@
     await openAddresses();
   }
   async function confirmTestOrder() {
-    if (!state.quote || !state.selectedAddressId || !cartLines().length) return;
+    if (!state.quote || !state.selectedAddressId || !cartLines().length || !state.auth) return;
+    const loginQueConfirmou = state.auth.token;
     try {
       const idade = await jsonFetch('/usuarios/maioridade', {headers:authorized()});
-      if (!idade.maioridadeConfirmada) {
-        $('ageError').textContent = '';
-        $('ageForm').reset();
-        $('ageModal').hidden = false;
-        $('ageBirthInput').focus();
-        return;
+      if (state.auth?.token !== loginQueConfirmou) return;
+      state.ageStatus=idade;
+      if (cartLines().some(({p})=>requiresAdult(p))) {
+        if (!idade.dataNascimentoInformada) {
+          $('ageError').textContent = '';
+          $('ageForm').reset();
+          $('ageModal').hidden = false;
+          $('ageBirthInput').focus();
+          return;
+        }
+        if (!idade.maioridadeConfirmada) {
+          applyAgeRestrictions();
+          $('addressError').textContent = 'Este pedido contém álcool, permitido apenas para maiores de 18 anos. Você pode pedir refrigerante, suco e água.';
+          return;
+        }
       }
     } catch(error) {
-      $('addressError').textContent = 'Não foi possível consultar sua idade: ' + error.message;
+      if (state.auth?.token === loginQueConfirmou)
+        $('addressError').textContent = 'Não foi possível conferir a idade: ' + error.message;
       return;
     }
+    if (state.auth?.token !== loginQueConfirmou) return;
     if (!window.confirm('CRIAR PEDIDO DE TESTE no banco local? Esta ação desconta o estoque. Não há pagamento ou entrega real.')) return;
     $('confirmCheckout').disabled=true;
     try {
@@ -354,11 +461,13 @@
         enderecoId:state.selectedAddressId,
         itens:entries.map(({p,quantity})=>({produtoId:p.id,quantidade:quantity}))
       })});
+      if (state.auth?.token !== loginQueConfirmou) return;
       state.cart={};saveCart();closeOverlay();toast(`Pedido de teste #${result.id} criado! Frete ${money(result.frete)} · Total ${money(result.total)}`);
       await loadProducts();
     } catch(error) {
-      $('addressError').textContent=error.status===401?'Sessão expirada. Faça login novamente.':`Pedido não criado: ${error.message}`;
-    } finally { updateQuoteUI(); }
+      if (state.auth?.token === loginQueConfirmou)
+        $('addressError').textContent=error.status===401?'Sessão expirada. Faça login novamente.':`Pedido não criado: ${error.message}`;
+    } finally { if (state.auth?.token === loginQueConfirmou) updateQuoteUI(); }
   }
   function bind() {
     $('searchInput').addEventListener('input',e=>{state.search=e.target.value;renderProducts();});
@@ -385,7 +494,18 @@
     $('mobileOrdersBtn').addEventListener('click',showOrders);
     function accountAction(){
       if (!state.auth) {openAuth();return;}
-      if (window.confirm('Deseja sair da sua conta?')) {state.auth=null;sessionStore.remove('chama.auth.v1');updateAccount();toast('Você saiu da sua conta.');}
+      if (window.confirm('Deseja sair da sua conta?')) {
+        state.auth=null;
+        state.ageStatus=null;
+        sessionStore.remove('chama.auth.v1');
+        limparDadosDeEnderecoDaSessao();
+        // Outro usuário no mesmo navegador também não deve ver o carrinho anterior.
+        state.cart={};saveCart();renderCart();
+        closeOverlay();
+        updateAccount();
+        applyAgeRestrictions();
+        toast('Você saiu da sua conta.');
+      }
     }
     $('accountBtn').addEventListener('click',accountAction);
     $('mobileAccountBtn').addEventListener('click',accountAction);
@@ -404,14 +524,18 @@
       event.preventDefault();
       $('ageSubmit').disabled=true; $('ageError').textContent='';
       try {
-        await jsonFetch('/usuarios/maioridade', {method:'POST',headers:authorized(),body:JSON.stringify({dataNascimento:$('ageBirthInput').value})});
+        const status = await jsonFetch('/usuarios/maioridade', {method:'POST',headers:authorized(),body:JSON.stringify({dataNascimento:$('ageBirthInput').value})});
+        state.ageStatus=status;
         $('ageModal').hidden=true;
-        toast('Maioridade declarada. Agora você pode confirmar o pedido de teste.');
+        applyAgeRestrictions();
+        toast(status.maioridadeConfirmada ? 'Data registrada. Agora você pode confirmar o pedido de teste.' : 'Data registrada. Você pode comprar somente bebidas sem álcool.');
       } catch(error) { $('ageError').textContent=error.message; }
       finally { $('ageSubmit').disabled=false; }
     });
   }
   function init() {
+    // Corrige também logins ENTREGADOR realizados antes de instalar esta versão.
+    if (redirecionarEntregador(state.auth)) return;
     bind();updateAccount();renderCartCount();
     loadProducts();
   }

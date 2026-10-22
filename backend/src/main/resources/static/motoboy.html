@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
+<title>Chama Delivery | Motoboy</title><link rel="icon" href="assets/img/chama-garrafa.png"><link rel="stylesheet" href="assets/motoboy.css?v=07"></head>
+<body>
+<header><img src="assets/img/chama-garrafa.png" width="42" height="49" alt=""><div><strong>CHAMA <span>ENTREGAS</span></strong><small>Área exclusiva do motoboy</small></div></header>
+<main>
+<section class="box" id="loginBox"><h1>Entrar como motoboy</h1><p>Use o acesso cadastrado pelo administrador. Você verá somente suas entregas.</p>
+<form id="loginForm"><label>E-mail<input id="email" type="email" autocomplete="username" required></label><label>Senha<input id="senha" type="password" autocomplete="current-password" required></label><button type="submit">Entrar</button></form><p id="loginError" class="error" role="alert"></p></section>
+<section id="dashboard" hidden><div class="heading"><div><h1>Minhas entregas</h1><p>Abra a rota no seu aplicativo de mapas e confirme a entrega aqui.</p></div><div class="actions"><button type="button" class="secondary" id="refresh">↻ Atualizar</button><button type="button" class="secondary" id="logout">Sair</button></div></div><p id="notice" role="status" class="notice"></p><div id="deliveries" class="deliveries"></div></section>
+</main><footer>Ambiente de testes • Não utilize para operações comerciais antes da homologação.</footer>
+<script src="assets/motoboy.js?v=07" defer></script>
+</body></html>

@@ -35,7 +35,11 @@ public class PedidoService {
         return new PedidoResponseDTO(pedido.getId(), pedido.getStatus(), pedido.getDataCriacao(), pedido.getTotal(), itens,
                 pedido.getSubtotal() == null ? pedido.getTotal() : pedido.getSubtotal(),
                 pedido.getFrete() == null ? BigDecimal.ZERO : pedido.getFrete(),
-                pedido.getEnderecoEntrega());
+                pedido.getEnderecoEntrega(),
+                pedido.getEntregador() == null ? null : pedido.getEntregador().getId(),
+                pedido.getEntregador() == null ? null : pedido.getEntregador().getNome(),
+                pedido.getDataEntregaConfirmada(),
+                pedido.getItens().stream().anyMatch(i -> i.getProduto().isRestritoMaioridade()));
     }
     @Transactional
     public PedidoResponseDTO criar(String email, PedidoRequestDTO dto) {
@@ -50,10 +54,6 @@ public class PedidoService {
     }
     private PedidoResponseDTO criarInterno(String email, PedidoRequestDTO dto, Long enderecoId) {
         Usuario usuario = usuarioPorEmail(email);
-        if (!UsuarioService.maiorDeIdade(usuario.getDataNascimento())) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                    "Confirme sua maioridade antes de criar um pedido");
-        }
         if (dto == null || dto.getItens() == null || dto.getItens().isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido precisa de itens");
         // Consolidar produtos repetidos antes de descontar estoque; ordenar locks evita deadlocks simples.
@@ -74,6 +74,11 @@ public class PedidoService {
             Produto produto = produtos.findByIdForUpdate(entrada.getKey()).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
             int quantidade = entrada.getValue();
+            // Confere TODOS os produtos também na API: UI/Postman não podem contornar a regra.
+            if (produto.isRestritoMaioridade() && !UsuarioService.maiorDeIdade(usuario.getDataNascimento())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Bebidas alcoólicas são exclusivas para maiores de 18 anos: " + produto.getNome());
+            }
             if (!Boolean.TRUE.equals(produto.getAtivo()) || produto.getPreco() == null || produto.getPreco().signum() < 0)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Produto indisponível");
             if (produto.getEstoque() == null || produto.getEstoque() < quantidade)
@@ -133,6 +138,17 @@ public class PedidoService {
                 produto.setEstoque(Math.addExact(produto.getEstoque(), e.getValue()));
             }
         } else {
+            // Quem confirma a chegada é somente o entregador atribuído, após a checagem necessária.
+            if (destino == PedidoStatus.ENTREGUE)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Entrega só pode ser confirmada pelo entregador atribuído");
+            if (destino == PedidoStatus.SAIU_PARA_ENTREGA && pedido.getEntregador() == null)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Atribua um motoboy antes de enviar o pedido para entrega");
+            if (destino == PedidoStatus.SAIU_PARA_ENTREGA &&
+                    (pedido.getEnderecoEntrega() == null || pedido.getEnderecoEntrega().isBlank()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Pedido antigo sem endereço não pode iniciar entrega");
             PedidoStatus esperado = switch (atual) {
                 case PENDENTE -> PedidoStatus.CONFIRMADO;
                 case CONFIRMADO -> PedidoStatus.EM_PREPARO;

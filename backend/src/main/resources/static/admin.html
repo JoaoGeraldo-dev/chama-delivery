@@ -1,10 +1,22 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><title>Chama Delivery | Administração</title><link rel="icon" href="assets/img/chama-garrafa.png"><link rel="stylesheet" href="assets/admin.css?v=06"></head>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000"><title>Chama Delivery | Administração</title><link rel="icon" href="assets/img/chama-garrafa.png"><link rel="stylesheet" href="assets/admin.css?v=07"></head>
 <body>
 <header class="topbar"><a href="/" aria-label="Voltar à loja"><img src="assets/img/chama-garrafa.png" alt="" width="38" height="45"></a><div><strong>CHAMA <span>DELIVERY</span></strong><small>Gestão de pedidos · ambiente de desenvolvimento</small></div><a class="back" href="/">← Voltar à loja</a></header>
 <main class="page">
 <section class="panel" id="loginBox"><h1>Painel do administrador</h1><p>Entre com sua conta ADMIN para consultar e atualizar os pedidos. Não compartilhe seu token.</p><form id="loginForm"><label>E-mail<input type="email" id="email" required autocomplete="username" placeholder="admin@exemplo.com"></label><label>Senha<input type="password" id="senha" required autocomplete="current-password"></label><button type="submit">Entrar como ADMIN</button></form><p id="loginError" class="error" role="alert"></p></section>
-<section id="dashboard" hidden><div class="heading"><div><h1>Pedidos recebidos</h1><p>Atualização manual. Entregas e pagamentos ainda são configurados fora do sistema.</p></div><div class="actions"><button id="refreshBtn" type="button" class="secondary">↻ Atualizar</button><button id="logoutBtn" type="button" class="secondary">Sair</button></div></div><div class="stats"><div class="stat"><small>Total listado</small><strong id="totalOrders">0</strong></div><div class="stat"><small>Pendentes</small><strong id="pendingOrders">0</strong></div><div class="stat"><small>Em andamento</small><strong id="activeOrders">0</strong></div></div><div id="notice" class="notice" role="status" aria-live="polite"></div><div id="orders" class="orders"></div>
+<section id="dashboard" hidden><div class="heading"><div><h1>Pedidos recebidos</h1><p>Pedidos cancelados ficam fora da fila, mas podem ser consultados no histórico. Entregas com motoboy próprio: V07.</p></div><div class="actions"><button id="refreshBtn" type="button" class="secondary">↻ Atualizar</button><button id="logoutBtn" type="button" class="secondary">Sair</button></div></div><div class="stats"><div class="stat"><small>Total listado</small><strong id="totalOrders">0</strong></div><div class="stat"><small>Pendentes</small><strong id="pendingOrders">0</strong></div><div class="stat"><small>Em andamento</small><strong id="activeOrders">0</strong></div></div><div class="order-filter"><label><input type="checkbox" id="showCanceled"> Ver cancelados (histórico)</label><small id="canceledCount">0 cancelados ocultos</small></div>
+<div id="notice" class="notice" role="status" aria-live="polite"></div><div id="orders" class="orders"></div>
+<section class="delivery-config" aria-labelledby="motoboyConfigTitle">
+  <div class="heading"><div><h2 id="motoboyConfigTitle">Motoboys da adega</h2><p>Crie acessos individuais e atribua as entregas aos pedidos confirmados ou em preparo. Entregadores entram pelo celular na área própria.</p></div><a class="back" href="/motoboy.html" target="_blank" rel="noopener">Abrir área do motoboy ↗</a></div>
+  <form id="motoboyForm" class="zone-form motoboy-form">
+    <label>Nome<input type="text" id="motoboyNome" required maxlength="120" placeholder="Nome do entregador"></label>
+    <label>E-mail de login<input type="email" id="motoboyEmail" required placeholder="entregador@exemplo.com"></label>
+    <label>Senha de teste (mínimo 8)<input type="password" id="motoboySenha" required minlength="8" autocomplete="new-password" placeholder="Senha exclusiva"></label>
+    <div class="zone-actions"><button type="submit" id="saveMotoboy">Cadastrar motoboy</button></div>
+  </form>
+  <p class="notice" role="status" id="motoboyNotice"></p>
+  <div id="motoboyList" class="zones"></div>
+</section>
 <section class="delivery-config" aria-labelledby="deliveryConfigTitle">
   <div class="heading"><div><h2 id="deliveryConfigTitle">Bairros atendidos e frete</h2><p>Cadastre as regiões que a adega poderá atender. Nenhuma taxa é presumida automaticamente.</p></div></div>
   <form id="zoneForm" class="zone-form">
@@ -20,5 +32,5 @@
   <p class="zone-footnote">Versão de testes: as zonas determinam apenas o preço fixo por bairro/cidade/UF, não distância, rota nem tempo de entrega.</p>
 </section></section>
 </main><footer>Chama Delivery • Painel em desenvolvimento. Não utilize como sistema comercial sem homologação.</footer>
-<script src="assets/admin.js?v=06" defer></script>
+<script src="assets/admin.js?v=07" defer></script>
 </body></html>

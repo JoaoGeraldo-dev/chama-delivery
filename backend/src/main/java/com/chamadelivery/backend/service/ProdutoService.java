@@ -43,6 +43,8 @@ public class ProdutoService{
         produto.setEstoque(dto.getEstoque());
         produto.setImagemUrl(dto.getImagemUrl());
         produto.setAtivo(dto.getAtivo() == null ? true : dto.getAtivo());
+        // Falha segura: produto novo sem classificação é restrito até o ADMIN classificá-lo.
+        produto.setAlcoolico(dto.getAlcoolico() == null ? true : dto.getAlcoolico());
         produto.setCategoria(categoria);
 
         return produtoRepository.save(produto);
@@ -89,6 +91,7 @@ public class ProdutoService{
         produto.setEstoque(dto.getEstoque());
         produto.setImagemUrl(dto.getImagemUrl());
         if (dto.getAtivo() != null) produto.setAtivo(dto.getAtivo());
+        if (dto.getAlcoolico() != null) produto.setAlcoolico(dto.getAlcoolico());
         produto.setCategoria(categoria);
 
         return produtoRepository.save(produto);

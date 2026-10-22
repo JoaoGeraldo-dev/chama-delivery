@@ -25,3 +25,7 @@ Trocar segredos de desenvolvimento por variáveis de ambiente; revisar configura
 
 ## Revisão para estudo
 Ao concluir a versão funcional, revisar passo a passo: arquitetura MVC, Java, entidades JPA, Spring Data, DTOs, autenticação JWT, authorization/roles, transações, validações, MySQL, testes, API REST e frontend.
+
+
+## V07 (2026-10-22)
+Backend para motoboys próprios, atribuição e confirmação com conferência de maioridade; painel ADMIN com cancelados ocultos por padrão sem excluir do banco, visíveis por filtro histórico. Conferir TESTAR_ATUALIZACAO_07.md e testar com MySQL. Maven indisponível neste ambiente.

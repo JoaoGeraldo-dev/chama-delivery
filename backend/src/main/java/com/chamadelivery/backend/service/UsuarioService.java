@@ -28,17 +28,14 @@ public class UsuarioService {
         this.jwtService = jwtService;
     }
 
-    // A idade é validada novamente no pedido; o frontend sozinho não é uma proteção.
     public static boolean maiorDeIdade(LocalDate nascimento) {
-        LocalDate hoje = LocalDate.now();
-        return nascimento != null && !nascimento.isAfter(hoje.minusYears(18))
-                && !nascimento.isBefore(hoje.minusYears(120));
+        return RegraIdade.maiorDeIdade(nascimento);
     }
 
-    private static void exigirMaioridade(LocalDate nascimento) {
-        if (!maiorDeIdade(nascimento)) {
+    private static void exigirNascimentoValido(LocalDate nascimento) {
+        if (!RegraIdade.nascimentoValido(nascimento)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Para comprar bebidas, informe uma data de nascimento válida (18 anos ou mais)");
+                    "Informe uma data de nascimento válida para criar a conta");
         }
     }
 
@@ -46,12 +43,13 @@ public class UsuarioService {
     public Map<String, Boolean> consultarMaioridade(String email) {
         Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario não encontrado"));
-        return Map.of("maioridadeConfirmada", maiorDeIdade(usuario.getDataNascimento()));
+        return Map.of("maioridadeConfirmada", maiorDeIdade(usuario.getDataNascimento()),
+                "dataNascimentoInformada", RegraIdade.nascimentoValido(usuario.getDataNascimento()));
     }
 
     @Transactional
     public Map<String, Boolean> confirmarMaioridade(String email, LocalDate nascimento) {
-        exigirMaioridade(nascimento);
+        exigirNascimentoValido(nascimento);
         Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario não encontrado"));
         if (usuario.getDataNascimento() != null && !usuario.getDataNascimento().equals(nascimento)) {
@@ -60,7 +58,8 @@ public class UsuarioService {
         }
         usuario.setDataNascimento(nascimento);
         usuarioRepository.save(usuario);
-        return Map.of("maioridadeConfirmada", true);
+        return Map.of("maioridadeConfirmada", maiorDeIdade(nascimento),
+                "dataNascimentoInformada", true);
     }
 
     public UsuarioResponseDTO cadastrar(UsuarioRequestDTO dto){
@@ -68,7 +67,7 @@ public class UsuarioService {
                 || !dto.getEmail().contains("@") || dto.getSenha() == null || dto.getSenha().length() < 8) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe nome, email e senha com pelo menos 8 caracteres");
         }
-        exigirMaioridade(dto.getDataNascimento());
+        exigirNascimentoValido(dto.getDataNascimento());
         dto.setEmail(dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT));
         if(usuarioRepository.existsByEmail(dto.getEmail())) {
             throw new ResponseStatusException(

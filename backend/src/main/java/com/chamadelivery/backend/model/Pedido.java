@@ -46,6 +46,20 @@ public class Pedido {
     @Column(name = "endereco_entrega", length = 700)
     private String enderecoEntrega;
 
+    // Nullable para preservar pedidos anteriores à V07.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "entregador_id")
+    private Usuario entregador;
+
+    @Column(name = "data_atribuicao_entrega")
+    private LocalDateTime dataAtribuicaoEntrega;
+
+    @Column(name = "data_entrega_confirmada")
+    private LocalDateTime dataEntregaConfirmada;
+
+    @Column(name = "maioridade_verificada_entrega")
+    private Boolean maioridadeVerificadaEntrega;
+
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ItemPedido> itens;
 

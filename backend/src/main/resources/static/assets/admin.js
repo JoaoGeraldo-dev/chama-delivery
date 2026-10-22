@@ -6,6 +6,8 @@
   const statuses = ['PENDENTE','CONFIRMADO','EM_PREPARO','SAIU_PARA_ENTREGA','ENTREGUE','CANCELADO'];
   let token = '';
   let zonesCache = [];
+  let motoboys = [];
+  let ordersCache = [];
   const key = 'chama.admin.auth.v1';
   try { token = sessionStorage.getItem(key)||''; } catch {}
   const say = m => { $('notice').textContent = m; };
@@ -18,18 +20,30 @@
   }
   const nextStatus = s=>({PENDENTE:'CONFIRMADO',CONFIRMADO:'EM_PREPARO',EM_PREPARO:'SAIU_PARA_ENTREGA',SAIU_PARA_ENTREGA:'ENTREGUE'})[s]||null;
   function showOrders(list){
-    $('totalOrders').textContent = list.length;
-    $('pendingOrders').textContent = list.filter(p=>p.status==='PENDENTE').length;
-    $('activeOrders').textContent = list.filter(p=>!['PENDENTE','CANCELADO','ENTREGUE'].includes(p.status)).length;
-    $('orders').innerHTML=list.length?list.map(p=>{
+    // CANCELADO permanece no MySQL para auditoria e devolução de estoque, mas sai da fila padrão.
+    ordersCache = Array.isArray(list) ? list : [];
+    const hiddenCanceled = ordersCache.filter(p=>p.status==='CANCELADO').length;
+    $('canceledCount').textContent = `${hiddenCanceled} cancelado(s) ${$('showCanceled').checked?'no histórico':'oculto(s)'}`;
+    const visible = $('showCanceled').checked ? ordersCache : ordersCache.filter(p=>p.status!=='CANCELADO');
+    $('totalOrders').textContent = visible.length;
+    $('pendingOrders').textContent = visible.filter(p=>p.status==='PENDENTE').length;
+    $('activeOrders').textContent = visible.filter(p=>!['PENDENTE','CANCELADO','ENTREGUE'].includes(p.status)).length;
+    $('orders').innerHTML=visible.length?visible.map(p=>{
       const next=nextStatus(p.status);
+      // Confirmação final deve ocorrer na tela do entregador (com verificação de maioridade para álcool).
       const cancellable=!['CANCELADO','ENTREGUE'].includes(p.status);
-      return `<article class="order"><div class="order-head"><div><h2>Pedido #${safe(p.id)}</h2><p>${safe((p.dataCriacao||'').replace('T',' ').slice(0,16))}</p></div><span class="status">${safe(p.status)}</span></div><ul class="items">${(p.itens||[]).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)} — ${money(i.precoUnitario)}</li>`).join('')}</ul><div class="order-bottom"><div class="order-prices"><strong>${money(p.total)}</strong>${p.enderecoEntrega?`<p class="order-location">${safe(p.enderecoEntrega)}</p><p>Itens: ${money(p.subtotal)} · Frete: ${money(p.frete)}</p>`:'<p>Pedido anterior: sem endereço/frete</p>'}</div><div class="actions">${next?`<button data-id="${safe(p.id)}" data-status="${safe(next)}" type="button">Avançar para ${safe(next.replaceAll('_',' '))}</button>`:''}${cancellable?`<button data-id="${safe(p.id)}" data-status="CANCELADO" class="secondary" type="button">Cancelar pedido</button>`:''}</div></div></article>`;
-    }).join(''):'<div class="empty">Nenhum pedido encontrado.</div>';
+      const assignable=['CONFIRMADO','EM_PREPARO'].includes(p.status) && !!p.enderecoEntrega;
+      const selectOptions=motoboys.map(m=>`<option value="${safe(m.id)}" ${Number(p.entregadorId)===Number(m.id)?'selected':''}>${safe(m.nome)}</option>`).join('');
+      const assignment=assignable ? `<div class="assign-row"><label for="assign-${safe(p.id)}">Motoboy</label><select id="assign-${safe(p.id)}" data-driver-select="${safe(p.id)}"><option value="">Selecione...</option>${selectOptions}</select><button class="secondary" data-assign="${safe(p.id)}" type="button">Atribuir</button></div>` : '';
+      const actionNext = next && next!=='ENTREGUE' ? `<button data-id="${safe(p.id)}" data-status="${safe(next)}" type="button">Avançar para ${safe(next.replaceAll('_',' '))}</button>` : '';
+      return `<article class="order"><div class="order-head"><div><h2>Pedido #${safe(p.id)}</h2><p>${safe((p.dataCriacao||'').replace('T',' ').slice(0,16))}</p></div><span class="status">${safe(p.status)}</span></div>
+        <ul class="items">${(p.itens||[]).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)} — ${money(i.precoUnitario)}</li>`).join('')}</ul>
+        <div class="order-bottom"><div class="order-prices"><strong>${money(p.total)}</strong>${p.enderecoEntrega?`<p class="order-location">${safe(p.enderecoEntrega)}</p><p>Itens: ${money(p.subtotal)} · Frete: ${money(p.frete)}</p>`:'<p>Pedido anterior: sem endereço/frete</p>'}<p>Motoboy: ${safe(p.entregadorNome||'não atribuído')}</p>${p.status==='SAIU_PARA_ENTREGA'?'<p>A confirmação final é realizada na área do motoboy.</p>':''}</div><div class="actions">${actionNext}${cancellable?`<button data-id="${safe(p.id)}" data-status="CANCELADO" class="secondary" type="button">Cancelar pedido</button>`:''}</div></div>${assignment}</article>`;
+    }).join(''):'<div class="empty">Nenhum pedido nesta visualização.</div>';
   }
   async function refresh(){
     try{
-      const list=await api('/admin/pedidos');$('dashboard').hidden=false;$('loginBox').hidden=true;showOrders(Array.isArray(list)?list:[]);say('');await loadZones();
+      const list=await api('/admin/pedidos');$('dashboard').hidden=false;$('loginBox').hidden=true;await loadMotoboys();showOrders(Array.isArray(list)?list:[]);say('');await loadZones();
     }catch(e){if([401,403].includes(e.status))logout('Sua sessão não tem permissão de ADMIN. Entre novamente.');else say(`Não foi possível consultar pedidos: ${e.message}`);}
   }
   $('loginForm').addEventListener('submit', async e=>{
@@ -41,14 +55,43 @@
     }catch(e){$('loginError').textContent=e.message;}
   });
   $('refreshBtn').addEventListener('click',refresh);
+  $('showCanceled').addEventListener('change',()=>showOrders(ordersCache));
   $('logoutBtn').addEventListener('click',()=>logout('Sessão encerrada.'));
   $('orders').addEventListener('click',async e=>{
+    const assign=e.target.closest('[data-assign]');
+    if(assign){
+      const id=assign.dataset.assign;
+      const sel=$(`assign-${id}`);
+      const entregadorId=Number(sel?.value);
+      if(!entregadorId){say('Selecione um motoboy antes de atribuir.');return;}
+      assign.disabled=true;
+      try{await api(`/admin/motoboys/pedidos/${id}`,{method:'PUT',body:JSON.stringify({entregadorId})});await refresh();}
+      catch(error){say(`Não foi possível atribuir o pedido #${id}: ${error.message}`);assign.disabled=false;}
+      return;
+    }
     const btn=e.target.closest('[data-status]');if(!btn)return;
     const id=btn.dataset.id, status=btn.dataset.status;
     if(!confirm(`Confirmar ${status.replaceAll('_',' ')} para pedido #${id}?`))return;
     btn.disabled=true;
     try {await api(`/admin/pedidos/${id}/status`,{method:'PATCH',body:JSON.stringify({status})}); await refresh();}
     catch(error){say(`Falha ao alterar pedido #${id}: ${error.message}`);btn.disabled=false;}
+  });
+
+
+  async function loadMotoboys(){
+    try{
+      motoboys=await api('/admin/motoboys');
+      $('motoboyList').innerHTML=motoboys.length?motoboys.map(m=>`<div class="zone-card"><div><strong>${safe(m.nome)}</strong><p>${safe(m.email)}</p></div></div>`).join(''):'<p class="empty">Nenhum motoboy cadastrado.</p>';
+      $('motoboyNotice').textContent='';
+    }catch(error){$('motoboyNotice').textContent=`Falha ao listar motoboys: ${error.message}`;}
+  }
+  $('motoboyForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const body={nome:$('motoboyNome').value.trim(),email:$('motoboyEmail').value.trim(),senha:$('motoboySenha').value};
+    $('saveMotoboy').disabled=true;
+    try{await api('/admin/motoboys',{method:'POST',body:JSON.stringify(body)});$('motoboyForm').reset();await refresh();$('motoboyNotice').textContent='Motoboy cadastrado. Informe as credenciais apenas ao responsável.';}
+    catch(error){$('motoboyNotice').textContent=`Falha ao cadastrar motoboy: ${error.message}`;}
+    finally{$('saveMotoboy').disabled=false;}
   });
 
   function displayZones(zones) {

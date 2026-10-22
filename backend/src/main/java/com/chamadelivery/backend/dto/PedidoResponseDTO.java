@@ -17,4 +17,8 @@ public class PedidoResponseDTO {
     private BigDecimal subtotal;
     private BigDecimal frete;
     private String enderecoEntrega;
+    private Long entregadorId;
+    private String entregadorNome;
+    private LocalDateTime dataEntregaConfirmada;
+    private boolean contemAlcool;
 }

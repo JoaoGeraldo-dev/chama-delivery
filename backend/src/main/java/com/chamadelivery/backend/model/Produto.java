@@ -31,6 +31,15 @@ public class Produto {
 
     private String imagemUrl;
 
+    /** Nulo apenas em produtos anteriores à classificação; os demais devem ser marcados pelo ADMIN. */
+    @Column(name = "alcoolico")
+    private Boolean alcoolico;
+
+    @Transient
+    public boolean isRestritoMaioridade() {
+        return ClassificacaoEtaria.restrito(alcoolico, categoria == null ? null : categoria.getNome());
+    }
+
     @Column(nullable = false)
     private Boolean ativo = true;
 
