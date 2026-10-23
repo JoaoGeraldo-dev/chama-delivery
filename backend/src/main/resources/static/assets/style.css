@@ -65,3 +65,23 @@
 .age-card form label{font-size:13px;color:#eee;font-weight:600}
 .age-card input[type=date]{background:#0b0b0b;color:#fff;border:1px solid #555;border-radius:10px;padding:13px;min-height:45px;color-scheme:dark}
 .age-card form .primary-btn{margin-top:0}
+
+/* V08: seleção de pagamento no checkout (sem gradação de fundo) */
+.payment-methods{border:1px solid #464646;border-radius:12px;padding:12px;margin:12px 0;display:grid;gap:8px}
+.payment-methods legend{color:#ffb51b;font-size:13px;font-weight:800;padding:0 5px}
+.payment-methods label{display:flex;gap:10px;align-items:flex-start;padding:11px;border:1px solid #333;border-radius:10px;cursor:pointer;color:inherit}
+.payment-methods label:has(input:checked){border-color:#ffad00}
+.payment-methods input{width:auto;min-width:16px;accent-color:#ffa500;margin-top:4px}
+.payment-methods label span{display:grid;gap:4px}.payment-methods small,.change-group small{display:block;color:#999;font-size:11px}
+.payment-methods .payment-disabled{opacity:.6;cursor:not-allowed}
+.change-group{display:grid;gap:6px;color:inherit;font-weight:700;font-size:12px;margin:12px 0}
+.change-group[hidden]{display:none}.change-group input{width:100%;padding:12px;border:1px solid #555;border-radius:9px;background:#101010;color:#fff}
+html[data-theme="light"] .payment-methods{border-color:#d0d0d0}html[data-theme="light"] .payment-methods label{border-color:#dedede}
+html[data-theme="light"] .payment-methods label:has(input:checked){border-color:#ae6800}
+html[data-theme="light"] .payment-methods small,html[data-theme="light"] .change-group small{color:#555}
+html[data-theme="light"] .change-group input{background:#fff;color:#111;border-color:#bbb}
+
+.pix-qr{width:210px;height:210px;object-fit:contain;margin:14px auto;background:#fff;border-radius:8px;padding:7px}
+.pix-qr[hidden]{display:none}.modal #pixCode{width:100%;min-height:85px;border:1px solid #555;border-radius:9px;background:#0c0c0c;color:#fff;resize:vertical;padding:10px;overflow-wrap:anywhere}
+html[data-theme="light"] .modal #pixCode{background:#fff;color:#161616;border-color:#bbb}
+#pixStatus{font-weight:700}#pixError{overflow-wrap:anywhere}

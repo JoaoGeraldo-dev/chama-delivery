@@ -60,6 +60,27 @@ public class Pedido {
     @Column(name = "maioridade_verificada_entrega")
     private Boolean maioridadeVerificadaEntrega;
 
+    // Nulos apenas para pedidos históricos. Novos pedidos têm status de pagamento explícito.
+    @Enumerated(EnumType.STRING)
+    @Column(name="forma_pagamento", length=24)
+    private FormaPagamento formaPagamento;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name="status_pagamento", length=28)
+    private StatusPagamento statusPagamento;
+
+    @Column(name="troco_para", precision=10, scale=2)
+    private BigDecimal trocoPara;
+
+    @Column(name="pagamento_em")
+    private LocalDateTime pagamentoEm;
+
+    @Column(name="checkout_token", length=36, unique=true)
+    private String checkoutToken;
+
+    @Column(name="asaas_pagamento_id", length=100, unique=true)
+    private String asaasPagamentoId;
+
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ItemPedido> itens;
 

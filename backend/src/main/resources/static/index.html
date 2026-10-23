@@ -8,8 +8,8 @@
   <meta name="description" content="Chama Delivery — suas bebidas favoritas, direto até você.">
   <title>Chama Delivery | A sua gelada chega voando</title>
   <link rel="icon" type="image/png" href="assets/img/chama-garrafa.png">
-  <link rel="stylesheet" href="assets/style.css?v=074">
-  <link rel="stylesheet" href="assets/theme.css?v=074">
+  <link rel="stylesheet" href="assets/style.css?v=080">
+  <link rel="stylesheet" href="assets/theme.css?v=080">
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -79,14 +79,14 @@
     </div>
     <section class="mobile-combo" aria-label="Combos"><div><h2><em>COMBOS</em> PRA TODA OCASIÃO</h2><p>Reúna a galera e economize.</p><button id="mobileComboBtn" class="outline-btn" type="button">Ver combos →</button></div><span class="combo-bottles" aria-hidden="true">♧ ♧ ♧</span></section>
   </main>
-  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Testes · Interface V07.3</span><a id="adminLink" href="/admin.html" hidden>Painel ADMIN</a><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Testes · Interface V08</span><a id="adminLink" href="/admin.html" hidden>Painel ADMIN</a><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
   <nav class="mobile-nav" aria-label="Navegação"><a class="active" href="#inicio"><span>⌂</span>Início</a><a href="#catalogo"><span>▦</span>Categorias</a><button id="mobileCartBtn" type="button"><span>♧</span>Carrinho</button><button id="mobileOrdersBtn" type="button"><span>☷</span>Pedidos</button><button id="mobileAccountBtn" type="button"><span>♙</span>Conta</button></nav>
 
   <div id="backdrop" class="backdrop" hidden></div>
   <aside id="cartDrawer" class="drawer" role="dialog" aria-label="Meu carrinho" aria-modal="true" hidden>
     <div class="drawer-head"><div><span class="section-kicker">CHAMA DELIVERY</span><h2>Seu carrinho</h2></div><button class="close-btn" type="button" data-close aria-label="Fechar">×</button></div>
     <div class="drawer-content"><div id="cartItems"></div></div>
-    <div class="drawer-footer"><div class="total-line"><span>Subtotal (sem frete)</span><strong id="cartTotal">R$ 0,00</strong></div><p id="checkoutDisclaimer">O frete será calculado após escolher um endereço. Somente pedidos de teste, sem pagamento.</p><button id="checkoutBtn" class="primary-btn" type="button">Escolher endereço e calcular frete →</button></div>
+    <div class="drawer-footer"><div class="total-line"><span>Subtotal (sem frete)</span><strong id="cartTotal">R$ 0,00</strong></div><p id="checkoutDisclaimer">Calcule o frete e escolha pagar com dinheiro ou cartão na entrega. O Pix está em preparação.</p><button id="checkoutBtn" class="primary-btn" type="button">Escolher endereço e calcular frete →</button></div>
   </aside>
 
   <section id="authModal" class="modal" role="dialog" aria-modal="true" aria-label="Entrar ou cadastrar" hidden><div class="modal-head"><div class="modal-logo"><img src="assets/img/chama-garrafa.png" width="38" height="45" alt=""> CHAMA DELIVERY</div><button class="close-btn" data-close aria-label="Fechar" type="button">×</button></div><h2 id="authTitle">Bem-vindo de volta!</h2><p id="authSubtitle" class="modal-subtitle">Entre para acompanhar seus pedidos.</p><div class="auth-tabs" role="group" aria-label="Tipo de acesso"><button id="loginTab" class="active" type="button">Entrar</button><button id="signupTab" type="button">Criar conta</button></div><form id="authForm"><label id="nameGroup" hidden>Seu nome<input name="nome" id="nameInput" autocomplete="name" placeholder="Como podemos te chamar?"></label><label id="birthGroup" hidden>Data de nascimento<input type="date" id="birthInput" name="dataNascimento" autocomplete="bday"></label><label>E-mail<input type="email" name="email" id="emailInput" autocomplete="email" placeholder="seuemail@exemplo.com" required></label><label>Senha<input type="password" name="senha" id="passwordInput" autocomplete="current-password" placeholder="Sua senha" required minlength="6"></label><div id="authError" class="form-error" role="alert"></div><button id="authSubmit" class="primary-btn" type="submit">Entrar na minha conta →</button></form><p class="small-print">Ambiente de testes. Não use senhas reais ou dados pessoais sensíveis.</p></section>
@@ -108,12 +108,31 @@
       </form>
     </details>
     <div class="shipping-quote" id="shippingQuote" role="status" aria-live="polite">Selecione um endereço para calcular o frete.</div><button id="refreshQuote" type="button" class="outline-btn">↻ Recalcular frete</button>
-    <div class="quote-total"><span>Subtotal: <strong id="checkoutSubtotal">R$ 0,00</strong></span><span>Total de teste: <strong id="checkoutTotal">A calcular</strong></span></div>
-    <button id="confirmCheckout" class="primary-btn" type="button" disabled>Confirmar pedido de teste →</button>
-    <p class="small-print">Esta etapa não cobra nem processa pagamentos. Confirmar cria um pedido no banco local e desconta o estoque. Não há pedido comercial.</p>
+    <div class="quote-total"><span>Subtotal: <strong id="checkoutSubtotal">R$ 0,00</strong></span><span>Total calculado: <strong id="checkoutTotal">A calcular</strong></span></div>
+    <fieldset class="payment-methods"><legend>Como deseja pagar?</legend>
+      <label><input type="radio" name="formaPagamento" value="DINHEIRO" checked><span><strong>Dinheiro na entrega</strong><small>O pagamento é feito ao receber o pedido</small></span></label>
+      <label><input type="radio" name="formaPagamento" value="CARTAO_ENTREGA"><span><strong>Cartão na entrega</strong><small>O motoboy levará a maquininha</small></span></label>
+      <label id="pixOption" class="payment-disabled"><input type="radio" name="formaPagamento" value="PIX" disabled><span><strong>Pix automático (Sandbox)</strong><small id="pixOptionHelp">Requer conta Asaas Sandbox e token seguro</small></span></label>
+    </fieldset>
+    <label id="pixCpfGroup" class="change-group" hidden>CPF do pagador (somente Sandbox)<input id="pixCpf" type="text" inputmode="numeric" autocomplete="off" placeholder="Somente dados de homologação" maxlength="14"><small>Enviado diretamente ao provedor de teste. Não é salvo no navegador ou no banco Chama.</small></label>
+    <label id="changeGroup" class="change-group">Troco para (opcional) <input id="trocoPara" type="number" min="0" step="0.01" placeholder="Ex.: 50.00"><small>Informe o valor da nota que entregará ao motoboy.</small></label>
+    <button id="confirmCheckout" class="primary-btn" type="button" disabled>Criar pedido com pagamento na entrega →</button>
+    <p class="small-print">Versão de desenvolvimento: dinheiro e cartão serão registrados como PENDENTE NA ENTREGA, sem cobrança online. Pix indisponível até validação real da integração. Ao confirmar, o estoque será descontado.</p>
+  </section>
+  <section id="pixModal" class="modal" role="dialog" aria-modal="true" aria-label="Pix Sandbox" hidden>
+    <div class="modal-head"><h2>Pix · Ambiente de testes</h2><button class="close-btn" data-close aria-label="Fechar" type="button">×</button></div>
+    <p class="modal-subtitle">Não transfira dinheiro real durante a homologação. Aguarde a confirmação do provedor.</p>
+    <p id="pixError" class="form-error" role="status"></p>
+    <img id="pixQr" class="pix-qr" alt="QR Code Pix de teste" hidden>
+    <label>Código Pix Copia e Cola<textarea id="pixCode" readonly rows="4" placeholder="Solicitando código ao Sandbox..."></textarea></label>
+    <button class="outline-btn" id="pixCopy" type="button">Copiar código Pix</button>
+    <p id="pixStatus" role="status">Aguardando pagamento Sandbox...</p>
+    <button class="outline-btn" id="pixRetry" type="button">Tentar obter QR Code</button>
+    <button class="outline-btn" id="pixRefresh" type="button">Verificar pagamento</button>
+    <p class="small-print">Pagamentos não são confirmados por prints/comprovantes: somente por evento autenticado do Asaas.</p>
   </section>
   <section id="ordersModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Meus pedidos" hidden><div class="modal-head"><h2>Meus pedidos</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div><div id="ordersContent"></div></section>
   <section id="ageModal" class="age-overlay" role="dialog" aria-modal="true" aria-label="Confirmação de idade para pedido" hidden><div class="age-card"><div class="modal-head"><div><span class="section-kicker">FINALIZAÇÃO DE PEDIDO</span><h2>Confirme sua idade</h2></div><button id="closeAge" class="close-btn" type="button" aria-label="Fechar">×</button></div><p>Informe sua data de nascimento para continuar. Clientes menores de 18 anos podem comprar somente produtos sem álcool.</p><form id="ageForm"><label for="ageBirthInput">Data de nascimento</label><input type="date" id="ageBirthInput" required autocomplete="bday"><p id="ageError" class="form-error" role="alert"></p><button id="ageSubmit" class="primary-btn" type="submit">Salvar e continuar →</button></form><small>A data informada será validada. Para bebidas alcoólicas, idade e identidade deverão ser verificadas na entrega.</small></div></section>
-  <script src="assets/app.js?v=073" defer></script>
+  <script src="assets/app.js?v=081" defer></script>
 </body>
 </html>

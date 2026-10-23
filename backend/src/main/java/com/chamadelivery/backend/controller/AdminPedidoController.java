@@ -13,6 +13,10 @@ public class AdminPedidoController {
     public AdminPedidoController(PedidoService service) { this.service = service; }
     @GetMapping
     public List<PedidoResponseDTO> listar() { return service.listarTodos(); }
+    @PatchMapping("/{id}/confirmar-pagamento")
+    public PedidoResponseDTO confirmarPagamento(@PathVariable Long id) {
+        return service.marcarPagoNaEntrega(id);
+    }
     @PatchMapping("/{id}/status")
     public PedidoResponseDTO mudarStatus(@PathVariable Long id, @RequestBody StatusPedidoRequestDTO body) {
         if (body == null || body.getStatus() == null)

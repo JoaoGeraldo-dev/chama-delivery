@@ -10,6 +10,10 @@ import java.util.List;
 import com.chamadelivery.backend.model.PedidoStatus;
 import java.util.Optional;
 public interface PedidoRepository extends JpaRepository<Pedido, Long> {
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Pedido p where p.asaasPagamentoId=:id")
+    Optional<Pedido> findByAsaasPagamentoIdForUpdate(@Param("id") String id);
+    Optional<Pedido> findByUsuarioIdAndCheckoutToken(Long usuarioId, String checkoutToken);
     @EntityGraph(attributePaths = {"itens", "itens.produto", "usuario"})
     List<Pedido> findByUsuarioIdOrderByDataCriacaoDesc(Long usuarioId);
     @EntityGraph(attributePaths = {"itens", "itens.produto", "usuario"})

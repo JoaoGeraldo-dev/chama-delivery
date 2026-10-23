@@ -2,7 +2,13 @@ package com.chamadelivery.backend;
 
 import com.chamadelivery.backend.dto.ItemPedidoRequestDTO;
 import com.chamadelivery.backend.dto.PedidoRequestDTO;
+import com.chamadelivery.backend.dto.CheckoutPagamentoDTO;
+import com.chamadelivery.backend.dto.PedidoResponseDTO;
 import com.chamadelivery.backend.model.Categoria;
+import com.chamadelivery.backend.model.Endereco;
+import com.chamadelivery.backend.model.ZonaEntrega;
+import com.chamadelivery.backend.model.FormaPagamento;
+import com.chamadelivery.backend.model.StatusPagamento;
 import com.chamadelivery.backend.model.Produto;
 import com.chamadelivery.backend.model.Role;
 import com.chamadelivery.backend.model.Usuario;
@@ -10,6 +16,8 @@ import com.chamadelivery.backend.repository.CategoriaRepository;
 import com.chamadelivery.backend.repository.PedidoRepository;
 import com.chamadelivery.backend.repository.ProdutoRepository;
 import com.chamadelivery.backend.repository.UsuarioRepository;
+import com.chamadelivery.backend.repository.EnderecoRepository;
+import com.chamadelivery.backend.repository.ZonaEntregaRepository;
 import com.chamadelivery.backend.service.PedidoService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -56,6 +64,8 @@ class EstoqueConcorrenteIT {
     @Autowired private CategoriaRepository categorias;
     @Autowired private UsuarioRepository usuarios;
     @Autowired private PedidoRepository pedidos;
+    @Autowired private EnderecoRepository enderecos;
+    @Autowired private ZonaEntregaRepository zonas;
 
     @Test
     void ultimaUnidadeNaoPodeSerVendidaDuasVezes() throws Exception {
@@ -115,4 +125,38 @@ class EstoqueConcorrenteIT {
         assertEquals(0, produtos.findById(produtoId).orElseThrow().getEstoque());
         assertEquals(1, pedidos.findByUsuarioIdOrderByDataCriacaoDesc(usuario.getId()).size());
     }
+    @Test
+    void doisCliquesNoMesmoCheckoutNaoCriamDoisPedidos() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0,8);
+        Categoria cat = new Categoria(); cat.setNome("TesteCheckout" + suffix);
+        cat = categorias.saveAndFlush(cat);
+        Produto produto = new Produto(); produto.setNome("Refri " + suffix);produto.setCategoria(cat);
+        produto.setPreco(new BigDecimal("6.00"));produto.setEstoque(2);produto.setAtivo(true);produto.setAlcoolico(false);
+        produto = produtos.saveAndFlush(produto);
+        Usuario u = new Usuario();u.setNome("Cliente idem");u.setEmail("idem-"+suffix+"@teste.local");
+        u.setSenha("APENAS-TESTE");u.setRole(Role.CLIENTE);u.setDataNascimento(LocalDate.of(1990,1,1));
+        u = usuarios.saveAndFlush(u);
+        ZonaEntrega z = new ZonaEntrega();z.setBairro("Centro"+suffix);z.setCidade("Cidade"+suffix);
+        z.setUf("MG");z.setTaxa(new BigDecimal("5.00"));z.setAtivo(true);zonas.saveAndFlush(z);
+        Endereco e = new Endereco(); e.setUsuario(u);e.setLogradouro("Rua do teste");e.setNumero("5");
+        e.setBairro("Centro"+suffix);e.setCidade("Cidade"+suffix);e.setUf("MG");e.setCep("12345678");
+        e = enderecos.saveAndFlush(e);
+        ItemPedidoRequestDTO item=new ItemPedidoRequestDTO();item.setProdutoId(produto.getId());item.setQuantidade(1);
+        CheckoutPagamentoDTO request=new CheckoutPagamentoDTO(e.getId(),java.util.List.of(item),
+            FormaPagamento.CARTAO_ENTREGA,null,UUID.randomUUID().toString());
+        String email=u.getEmail();Long idProduto=produto.getId();
+        ExecutorService pool=Executors.newFixedThreadPool(2);
+        CountDownLatch gate=new CountDownLatch(1);
+        try {
+            Callable<PedidoResponseDTO> call=()->{gate.await();return service.checkoutPagamento(email,request);};
+            var primeiro=pool.submit(call);var segundo=pool.submit(call);gate.countDown();
+            PedidoResponseDTO a=primeiro.get(20,TimeUnit.SECONDS);
+            PedidoResponseDTO b=segundo.get(20,TimeUnit.SECONDS);
+            assertEquals(a.getId(),b.getId());
+            assertEquals(StatusPagamento.PENDENTE_NA_ENTREGA,a.getStatusPagamento());
+            assertEquals(1,produtos.findById(idProduto).orElseThrow().getEstoque());
+            assertEquals(1,pedidos.findByUsuarioIdOrderByDataCriacaoDesc(u.getId()).size());
+        } finally {pool.shutdownNow();}
+    }
+
 }

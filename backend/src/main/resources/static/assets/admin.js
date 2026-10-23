@@ -18,6 +18,8 @@
     if(!res.ok){const error=new Error(data?.detail||data?.message||`Erro HTTP ${res.status}`);error.status=res.status;throw error;}
     return data;
   }
+  const paymentLabels={DINHEIRO:'Dinheiro na entrega',CARTAO_ENTREGA:'Cartão na entrega',PIX:'Pix'};
+  const paymentStatuses={PENDENTE_NA_ENTREGA:'A receber',AGUARDANDO_PIX:'Aguardando Pix',PAGO:'Pago',REEMBOLSO_PENDENTE:'Reembolso pendente',CANCELADO:'Cancelado'};
   const nextStatus = s=>({PENDENTE:'CONFIRMADO',CONFIRMADO:'EM_PREPARO',EM_PREPARO:'SAIU_PARA_ENTREGA',SAIU_PARA_ENTREGA:'ENTREGUE'})[s]||null;
   function showOrders(list){
     // CANCELADO permanece no MySQL para auditoria e devolução de estoque, mas sai da fila padrão.
@@ -32,13 +34,18 @@
       const next=nextStatus(p.status);
       // Confirmação final deve ocorrer na tela do entregador (com verificação de maioridade para álcool).
       const cancellable=!['CANCELADO','ENTREGUE'].includes(p.status);
-      const assignable=['CONFIRMADO','EM_PREPARO'].includes(p.status) && !!p.enderecoEntrega;
+      const waitingPix = p.formaPagamento === 'PIX' && p.statusPagamento !== 'PAGO';
+      const assignable=['CONFIRMADO','EM_PREPARO'].includes(p.status) && !!p.enderecoEntrega && !waitingPix;
       const selectOptions=motoboys.map(m=>`<option value="${safe(m.id)}" ${Number(p.entregadorId)===Number(m.id)?'selected':''}>${safe(m.nome)}</option>`).join('');
       const assignment=assignable ? `<div class="assign-row"><label for="assign-${safe(p.id)}">Motoboy</label><select id="assign-${safe(p.id)}" data-driver-select="${safe(p.id)}"><option value="">Selecione...</option>${selectOptions}</select><button class="secondary" data-assign="${safe(p.id)}" type="button">Atribuir</button></div>` : '';
-      const actionNext = next && next!=='ENTREGUE' ? `<button data-id="${safe(p.id)}" data-status="${safe(next)}" type="button">Avançar para ${safe(next.replaceAll('_',' '))}</button>` : '';
+      const needsPayment = ['DINHEIRO','CARTAO_ENTREGA'].includes(p.formaPagamento) &&
+        p.statusPagamento==='PENDENTE_NA_ENTREGA' && p.status!=='CANCELADO';
+      const receiveAction= needsPayment ? `<button type="button" class="secondary" data-receive="${safe(p.id)}">Confirmar recebimento</button>` : '';
+      const paymentLabel=p.formaPagamento ? `<p><strong>Pagamento: ${safe(paymentLabels[p.formaPagamento]||p.formaPagamento)} — ${safe(paymentStatuses[p.statusPagamento]||p.statusPagamento||'')}</strong>${p.trocoPara!=null?` · Troco para ${money(p.trocoPara)}`:''}</p>` : '<p>Pagamento: pedido legado sem registro.</p>';
+      const actionNext = !waitingPix && next && next!=='ENTREGUE' ? `<button data-id="${safe(p.id)}" data-status="${safe(next)}" type="button">Avançar para ${safe(next.replaceAll('_',' '))}</button>` : '';
       return `<article class="order"><div class="order-head"><div><h2>Pedido #${safe(p.id)}</h2><p>${safe((p.dataCriacao||'').replace('T',' ').slice(0,16))}</p></div><span class="status">${safe(p.status)}</span></div>
         <ul class="items">${(p.itens||[]).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)} — ${money(i.precoUnitario)}</li>`).join('')}</ul>
-        <div class="order-bottom"><div class="order-prices"><strong>${money(p.total)}</strong>${p.enderecoEntrega?`<p class="order-location">${safe(p.enderecoEntrega)}</p><p>Itens: ${money(p.subtotal)} · Frete: ${money(p.frete)}</p>`:'<p>Pedido anterior: sem endereço/frete</p>'}<p>Motoboy: ${safe(p.entregadorNome||'não atribuído')}</p>${p.status==='SAIU_PARA_ENTREGA'?'<p>A confirmação final é realizada na área do motoboy.</p>':''}</div><div class="actions">${actionNext}${cancellable?`<button data-id="${safe(p.id)}" data-status="CANCELADO" class="secondary" type="button">Cancelar pedido</button>`:''}</div></div>${assignment}</article>`;
+        <div class="order-bottom"><div class="order-prices"><strong>${money(p.total)}</strong>${p.enderecoEntrega?`<p class="order-location">${safe(p.enderecoEntrega)}</p><p>Itens: ${money(p.subtotal)} · Frete: ${money(p.frete)}</p>`:'<p>Pedido anterior: sem endereço/frete</p>'}${paymentLabel}<p>Motoboy: ${safe(p.entregadorNome||'não atribuído')}</p>${p.status==='SAIU_PARA_ENTREGA'?'<p>A confirmação final é realizada na área do motoboy.</p>':''}</div><div class="actions">${receiveAction}${actionNext}${cancellable?`<button data-id="${safe(p.id)}" data-status="CANCELADO" class="secondary" type="button">Cancelar pedido</button>`:''}</div></div>${assignment}</article>`;
     }).join(''):'<div class="empty">Nenhum pedido nesta visualização.</div>';
   }
   async function refresh(){
@@ -58,6 +65,15 @@
   $('showCanceled').addEventListener('change',()=>showOrders(ordersCache));
   $('logoutBtn').addEventListener('click',()=>logout('Sessão encerrada.'));
   $('orders').addEventListener('click',async e=>{
+    const receive=e.target.closest('[data-receive]');
+    if(receive){
+      const id=receive.dataset.receive;
+      if(!confirm(`Você conferiu o recebimento REAL do dinheiro ou cartão do pedido #${id}?`)) return;
+      receive.disabled=true;
+      try {await api(`/admin/pedidos/${id}/confirmar-pagamento`,{method:'PATCH'});await refresh();}
+      catch(error){say(`Falha ao registrar o pagamento #${id}: ${error.message}`);receive.disabled=false;}
+      return;
+    }
     const assign=e.target.closest('[data-assign]');
     if(assign){
       const id=assign.dataset.assign;

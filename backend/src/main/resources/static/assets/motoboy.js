@@ -26,7 +26,7 @@
         <p>${(p.itens||[]).map(i=>`${safe(i.quantidade)}× ${safe(i.produtoNome)}`).join(' · ')}</p>
         <p class="address"><strong>Endereço:</strong> ${safe(address)}</p>
         ${address?`<div class="map-links"><a href="${maps}" target="_blank" rel="noopener noreferrer">Abrir Google Maps ↗</a><a href="${waze}" class="secondary" target="_blank" rel="noopener noreferrer">Abrir Waze ↗</a></div>`:''}
-        ${canComplete?`${alcohol?`<label class="check"><input type="checkbox" data-confirm-age="${safe(p.id)}"> Conferi pessoalmente documento e maioridade do destinatário (obrigatório para bebidas alcoólicas).</label>`:''}<button data-delivered="${safe(p.id)}" type="button">Confirmar entrega</button>`:(p.status==='ENTREGUE'?'<p>Entrega concluída.</p>':'<p>Aguardando liberação pelo ADMIN.</p>')}</article>`;
+        ${canComplete?`${alcohol?`<label class="check"><input type="checkbox" data-confirm-age="${safe(p.id)}"> Conferi pessoalmente documento e maioridade do destinatário (obrigatório para bebidas alcoólicas).</label>`:''}${['DINHEIRO','CARTAO_ENTREGA'].includes(p.formaPagamento)&&p.statusPagamento==='PENDENTE_NA_ENTREGA'?`<label class="check"><input type="checkbox" data-received="${safe(p.id)}"> Recebi ${p.formaPagamento==='DINHEIRO'?'o dinheiro':'o pagamento pela maquininha'} (obrigatório para finalizar).</label>`:''}<p>Pagamento: ${safe(p.formaPagamento||'pedido antigo')} — ${safe(p.statusPagamento||'não registrado')}</p><button data-delivered="${safe(p.id)}" type="button">Confirmar entrega</button>`:(p.status==='ENTREGUE'?'<p>Entrega concluída.</p>':'<p>Aguardando liberação pelo ADMIN.</p>')}</article>`;
     }).join(''):'<div class="empty">Nenhuma entrega atribuída.</div>';
   }
   async function refresh() {
@@ -46,9 +46,11 @@
     const btn=e.target.closest('[data-delivered]');if(!btn)return;
     const id=btn.dataset.delivered;
     const checkbox=document.querySelector(`input[data-confirm-age="${CSS.escape(id)}"]`);
+    const recebido=document.querySelector(`input[data-received="${CSS.escape(id)}"]`);
+    if(recebido&&!recebido.checked){$('notice').textContent='Marque o recebimento do pagamento antes de concluir.';return;}
     if(!confirm(`Confirmar entrega do pedido #${id}?`))return;
     btn.disabled=true;
-    try{await api(`/entregador/pedidos/${id}/confirmar-entrega`,{method:'POST',body:JSON.stringify({documentoEIdadeConferidos:!!checkbox?.checked})});await refresh();}
+    try{await api(`/entregador/pedidos/${id}/confirmar-entrega`,{method:'POST',body:JSON.stringify({documentoEIdadeConferidos:!!checkbox?.checked,pagamentoRecebido:!!recebido?.checked})});await refresh();}
     catch(err){$('notice').textContent=`Não foi possível confirmar o pedido #${id}: ${err.message}`;btn.disabled=false;}
   });
   if(token)refresh();

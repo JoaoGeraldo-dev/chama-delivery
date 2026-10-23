@@ -92,6 +92,18 @@ public class MotoboyService {
         if (alcool && (dto == null || !dto.documentoEIdadeConferidos()))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Confira documento e maioridade do destinatário antes de entregar bebida alcoólica");
+        // Para dinheiro/cartão, a confirmação do motoboy registra o pagamento na mesma transação.
+        if (p.getFormaPagamento() == FormaPagamento.PIX && p.getStatusPagamento() != StatusPagamento.PAGO)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Pix ainda não confirmado; entrega bloqueada");
+        if ((p.getFormaPagamento() == FormaPagamento.DINHEIRO ||
+             p.getFormaPagamento() == FormaPagamento.CARTAO_ENTREGA) &&
+             p.getStatusPagamento() == StatusPagamento.PENDENTE_NA_ENTREGA) {
+            if (dto == null || !dto.pagamentoRecebido())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Confirme o recebimento do dinheiro ou cartão antes de concluir a entrega");
+            p.setStatusPagamento(StatusPagamento.PAGO);
+            p.setPagamentoEm(LocalDateTime.now());
+        }
         p.setMaioridadeVerificadaEntrega(alcool ? true : null);
         p.setDataEntregaConfirmada(LocalDateTime.now());
         p.setStatus(PedidoStatus.ENTREGUE);

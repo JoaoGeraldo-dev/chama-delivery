@@ -16,9 +16,10 @@ public class PedidoService {
     private final ProdutoRepository produtos;
     private final UsuarioRepository usuarios;
     private final EntregaService entregas;
+    private final AsaasSandboxService asaas;
     public PedidoService(PedidoRepository pedidos, ProdutoRepository produtos, UsuarioRepository usuarios,
-                         EntregaService entregas) {
-        this.pedidos = pedidos; this.produtos = produtos; this.usuarios = usuarios; this.entregas=entregas;
+                         EntregaService entregas, AsaasSandboxService asaas) {
+        this.pedidos = pedidos; this.produtos = produtos; this.usuarios = usuarios; this.entregas=entregas; this.asaas=asaas;
     }
     private Usuario usuarioPorEmail(String email) {
         return usuarios.findByEmail(email).orElseThrow(() ->
@@ -39,7 +40,8 @@ public class PedidoService {
                 pedido.getEntregador() == null ? null : pedido.getEntregador().getId(),
                 pedido.getEntregador() == null ? null : pedido.getEntregador().getNome(),
                 pedido.getDataEntregaConfirmada(),
-                pedido.getItens().stream().anyMatch(i -> i.getProduto().isRestritoMaioridade()));
+                pedido.getItens().stream().anyMatch(i -> i.getProduto().isRestritoMaioridade()),
+                pedido.getFormaPagamento(), pedido.getStatusPagamento(), pedido.getTrocoPara());
     }
     @Transactional
     public PedidoResponseDTO criar(String email, PedidoRequestDTO dto) {
@@ -52,6 +54,57 @@ public class PedidoService {
         PedidoRequestDTO dto=new PedidoRequestDTO(); dto.setItens(body.getItens());
         return criarInterno(email,dto,body.getEnderecoId());
     }
+    @Transactional
+    public PedidoResponseDTO checkoutPagamento(String email, CheckoutPagamentoDTO body) {
+        if (body == null || body.enderecoId() == null || body.formaPagamento() == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Endereço e pagamento são obrigatórios");
+        // Bloqueio no usuário serializa reenvios do mesmo checkout, sem impedir compras de outros clientes.
+        Usuario comprador = usuarios.findByEmailForUpdate(email).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.UNAUTHORIZED,"Usuário não encontrado"));
+        String token;
+        try { token = UUID.fromString(body.checkoutToken()).toString(); }
+        catch (Exception error) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Identificador do checkout inválido"); }
+        Optional<Pedido> existente = pedidos.findByUsuarioIdAndCheckoutToken(comprador.getId(), token);
+        if (existente.isPresent()) return resposta(existente.get());
+        // Um Pix só poderá ser solicitado quando o provedor estiver conectado no Sandbox.
+        if (body.formaPagamento() == FormaPagamento.PIX && !asaas.habilitado())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                "Pix Sandbox não configurado. Escolha dinheiro ou cartão na entrega.");
+        if (body.formaPagamento() != FormaPagamento.DINHEIRO && body.trocoPara() != null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Troco só é permitido para dinheiro");
+        PedidoRequestDTO dto = new PedidoRequestDTO(); dto.setItens(body.itens());
+        PedidoResponseDTO criado = criarInterno(email, dto, body.enderecoId());
+        Pedido pedido = pedidos.findByIdForUpdate(criado.getId()).orElseThrow();
+        if (body.formaPagamento() == FormaPagamento.DINHEIRO && body.trocoPara() != null &&
+            (body.trocoPara().scale() > 2 || body.trocoPara().compareTo(pedido.getTotal()) < 0 ||
+            body.trocoPara().compareTo(new BigDecimal("1000000")) >= 0))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Valor de troco inválido");
+        pedido.setCheckoutToken(token);
+        pedido.setFormaPagamento(body.formaPagamento());
+        pedido.setStatusPagamento(body.formaPagamento() == FormaPagamento.PIX ?
+            StatusPagamento.AGUARDANDO_PIX : StatusPagamento.PENDENTE_NA_ENTREGA);
+        pedido.setTrocoPara(body.formaPagamento() == FormaPagamento.DINHEIRO ? body.trocoPara() : null);
+        // A transação faz rollback de pedido + estoque quando o troco é inválido.
+        return resposta(pedidos.saveAndFlush(pedido));
+    }
+
+    @Transactional
+    public PedidoResponseDTO marcarPagoNaEntrega(Long id) {
+        Pedido pedido = pedidos.findByIdForUpdate(id).orElseThrow(() ->
+            new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado"));
+        if (pedido.getFormaPagamento() == null || pedido.getFormaPagamento() == FormaPagamento.PIX)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Pagamento não pode ser confirmado manualmente neste pedido");
+        if (pedido.getStatus() == PedidoStatus.CANCELADO)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Pedido cancelado");
+        if (pedido.getStatusPagamento() == StatusPagamento.PAGO) return resposta(pedido);
+        if (pedido.getStatusPagamento() != StatusPagamento.PENDENTE_NA_ENTREGA)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Status de pagamento inválido");
+        // O ADMIN deve confirmar o recebimento real na maquininha ou do dinheiro.
+        pedido.setStatusPagamento(StatusPagamento.PAGO);
+        pedido.setPagamentoEm(LocalDateTime.now());
+        return resposta(pedidos.saveAndFlush(pedido));
+    }
+
     private PedidoResponseDTO criarInterno(String email, PedidoRequestDTO dto, Long enderecoId) {
         Usuario usuario = usuarioPorEmail(email);
         if (dto == null || dto.getItens() == null || dto.getItens().isEmpty())
@@ -138,6 +191,9 @@ public class PedidoService {
                 produto.setEstoque(Math.addExact(produto.getEstoque(), e.getValue()));
             }
         } else {
+            if (pedido.getFormaPagamento() == FormaPagamento.PIX &&
+                pedido.getStatusPagamento() != StatusPagamento.PAGO)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"Aguarde a confirmação do Pix");
             // Quem confirma a chegada é somente o entregador atribuído, após a checagem necessária.
             if (destino == PedidoStatus.ENTREGUE)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,
@@ -158,6 +214,10 @@ public class PedidoService {
             };
             if (destino != esperado)
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Transição de status inválida");
+        }
+        if (destino == PedidoStatus.CANCELADO && pedido.getStatusPagamento() != null) {
+            pedido.setStatusPagamento(pedido.getStatusPagamento() == StatusPagamento.PAGO
+                    ? StatusPagamento.REEMBOLSO_PENDENTE : StatusPagamento.CANCELADO);
         }
         pedido.setStatus(destino);
         return resposta(pedidos.saveAndFlush(pedido));

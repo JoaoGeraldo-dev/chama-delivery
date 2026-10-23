@@ -21,4 +21,8 @@ public class PedidoResponseDTO {
     private String entregadorNome;
     private LocalDateTime dataEntregaConfirmada;
     private boolean contemAlcool;
+    private com.chamadelivery.backend.model.FormaPagamento formaPagamento;
+    private com.chamadelivery.backend.model.StatusPagamento statusPagamento;
+    private BigDecimal trocoPara;
+
 }
