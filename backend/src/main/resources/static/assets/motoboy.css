@@ -1,1 +1,52 @@
 :root{color-scheme:dark;--gold:#ffaf09}*{box-sizing:border-box}body{background:#000;color:#f5f5f5;margin:0;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}header{border-bottom:1px solid #292929;padding:14px 20px;display:flex;align-items:center;gap:10px}header>div{display:flex;flex-direction:column}header strong{letter-spacing:.06em;font-size:17px}header span{color:var(--gold)}header small{color:#aaa;font-size:12px}main{max-width:760px;margin:auto;padding:22px 16px}h1{margin:0 0 8px;font-size:24px}h2{font-size:18px;margin:0 0 10px}p{color:#bcbcbc;font-size:13px}button,input{font:inherit}button{border:1px solid #ffad18;background:#ff9b08;color:#000;font-weight:700;padding:12px 16px;border-radius:10px;cursor:pointer}button.secondary{background:#050505;color:#eee;border-color:#555}button:disabled{opacity:.45;cursor:not-allowed}.box,.delivery{border:1px solid #493819;border-radius:15px;padding:20px;background:#050505;margin-top:16px}.box{max-width:420px;margin:50px auto}label{display:block;color:#ddd;margin-top:13px;font-size:13px}input[type=email],input[type=password]{width:100%;padding:12px;margin-top:5px;background:#090909;color:#fff;border:1px solid #444;border-radius:8px}#loginForm button{margin-top:18px;width:100%}.heading{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}.actions{display:flex;gap:8px}.deliveries{display:grid;gap:12px}.delivery h2{color:var(--gold)}.status{border:1px solid #694c1a;color:var(--gold);font-size:12px;padding:3px 10px;border-radius:20px}.delivery-head{display:flex;justify-content:space-between;gap:12px;align-items:start}.address{border-top:1px solid #252525;padding-top:12px;white-space:pre-wrap;overflow-wrap:anywhere}.map-links{display:flex;flex-wrap:wrap;gap:10px}.map-links a{color:#000;background:#ffaf09;text-decoration:none;border-radius:9px;padding:10px 12px;font-weight:700}.map-links a.secondary{background:#060606;color:#fff;border:1px solid #555}.check{display:flex;gap:8px;align-items:start;margin:14px 0}.check input{accent-color:#ffaf09;margin-top:4px}.error{color:#ff8e75}.notice:not(:empty){border:1px solid #674814;border-radius:10px;padding:12px;color:#ffca67}.empty{padding:30px;text-align:center;border:1px dashed #555;border-radius:12px;color:#aaa}footer{margin-top:40px;padding:25px;text-align:center;font-size:11px;color:#777}
+
+/* V08.2 — Resumo financeiro operacional do entregador */
+.payment-panel { margin:16px 0; border:1px solid #4b3d20; background:#10100e;
+  border-radius:13px; padding:16px; }
+.payment-panel-heading {display:flex;justify-content:space-between;align-items:center;
+  gap:9px;flex-wrap:wrap;margin-bottom:11px}
+.payment-panel-heading > strong {font-size:15px;color:#f6f6f6}
+.payment-state {font-size:11px;font-weight:800;letter-spacing:.04em;
+  color:#ffbe40;border:1px solid #665020;border-radius:20px;padding:3px 9px}
+.payment-line,.payment-method {display:flex;align-items:baseline;justify-content:space-between;
+  gap:12px;margin:7px 0;font-size:13px;color:#cecece}
+.payment-line span:last-child,.payment-method strong {color:#fff;text-align:right}
+.payment-total {padding:12px 0 7px;border-top:1px solid #38332c;
+  margin:11px 0 0;font-size:17px;color:#f9f9f9}
+.payment-total strong:last-child {color:#ffb400;font-size:22px;white-space:nowrap}
+.payment-method {padding:9px 0 0;border-top:1px solid #33312a}
+.payment-title {font-size:15px;font-weight:750;color:#ffca70;margin:13px 0 7px}
+.charge-amount {display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;
+  gap:6px;border:1px solid #926219;background:#201500;padding:10px 12px;border-radius:10px;margin-top:10px}
+.charge-amount span {font-size:13px;color:#ffdc9f}
+.charge-amount strong {color:#ffb400;font-size:23px;white-space:nowrap}
+.change-info {display:flex;flex-direction:column;gap:3px;margin-top:10px;font-size:13px;color:#f4dfb0}
+.change-info strong {color:#ffcc70}
+.payment-guidance {font-size:12px;color:#ddd;line-height:1.55;margin:10px 0 0}
+.payment-paid {border-color:#27694c;background:#071811}
+.payment-paid .payment-state {border-color:#246747;color:#8ee1af}
+.payment-paid .payment-title {color:#90e0b3}
+.payment-warning .payment-guidance {font-weight:600}
+html[data-theme="light"] .payment-panel {background:#fffaf2;border-color:#e8cd98}
+html[data-theme="light"] .payment-panel-heading > strong,
+html[data-theme="light"] .payment-line span:last-child,
+html[data-theme="light"] .payment-method strong {color:#252525}
+html[data-theme="light"] .payment-state {color:#835000;border-color:#d1a45e}
+html[data-theme="light"] .payment-line,html[data-theme="light"] .payment-method {color:#4e4e4e}
+html[data-theme="light"] .payment-total {border-color:#e3d4bc;color:#202020}
+html[data-theme="light"] .payment-total strong:last-child {color:#985500}
+html[data-theme="light"] .payment-method {border-color:#e3d4bc}
+html[data-theme="light"] .payment-title {color:#975600}
+html[data-theme="light"] .charge-amount {background:#fff3d9;border-color:#e5ae57}
+html[data-theme="light"] .charge-amount span {color:#794900}
+html[data-theme="light"] .charge-amount strong {color:#915000}
+html[data-theme="light"] .change-info {color:#4e3923}
+html[data-theme="light"] .change-info strong {color:#8b4e00}
+html[data-theme="light"] .payment-guidance {color:#4b3927}
+html[data-theme="light"] .payment-paid {background:#f1fff6;border-color:#a7dabb}
+html[data-theme="light"] .payment-paid .payment-state,
+html[data-theme="light"] .payment-paid .payment-title {color:#12623a;border-color:#93d4ab}
+@media(max-width:560px) {
+ .payment-panel {padding:13px}
+ .payment-total strong:last-child,.charge-amount strong {font-size:20px}
+}

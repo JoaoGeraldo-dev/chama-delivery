@@ -242,7 +242,19 @@
     if (id === 'cartDrawer') renderCart();
   }
   function updateAccount() {
-    $('adminLink').hidden = state.auth?.role !== 'ADMIN';
+    // O acesso administrativo substitui "Pedidos" na barra da loja.
+    // CLIENTE e visitante continuam com a consulta de seus pedidos.
+    const admin = state.auth?.role === 'ADMIN';
+    const navOrders = $('ordersBtn');
+    navOrders.querySelector('.nav-label').textContent = admin ? 'Painel ADMIN' : 'Pedidos';
+    navOrders.querySelector('.nav-icon').textContent = admin ? '▦' : '☷';
+    navOrders.title = admin ? 'Abrir painel administrativo' : 'Meus pedidos';
+    navOrders.setAttribute('aria-label', navOrders.title);
+    const mobileOrders = $('mobileOrdersBtn');
+    mobileOrders.querySelector('span').textContent = admin ? '▦' : '☷';
+    mobileOrders.lastChild.textContent = admin ? 'Painel ADMIN' : 'Pedidos';
+    mobileOrders.title = navOrders.title;
+    mobileOrders.setAttribute('aria-label', navOrders.title);
     $('accountLabel').textContent = state.auth ? state.auth.nome?.split(' ')[0] || 'Conta' : 'Entrar';
     $('accountBtn').title = state.auth ? 'Sair da conta (clique para sair)' : 'Entrar na conta';
     if (!state.auth) $('addressShortcutStatus').textContent = 'Entre ou cadastre-se para salvar um endereço e consultar o frete.';
@@ -303,6 +315,9 @@
     } finally { $('authSubmit').disabled = false; }
   }
   async function showOrders() {
+    // Contas administrativas acessam o painel pelo mesmo lugar onde
+    // clientes abrem seus pedidos. A autorização continua no backend.
+    if (state.auth?.role === 'ADMIN') { window.location.assign('/admin.html'); return; }
     if (state.demo) { toast('Meus pedidos estará disponível quando o backend estiver rodando.'); return; }
     if (!state.auth) { openAuth(); return; }
     openOverlay('ordersModal'); $('ordersContent').textContent = 'Carregando seus pedidos...';
