@@ -82,7 +82,7 @@ public class PedidoService {
             if (!Boolean.TRUE.equals(produto.getAtivo()) || produto.getPreco() == null || produto.getPreco().signum() < 0)
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Produto indisponível");
             if (produto.getEstoque() == null || produto.getEstoque() < quantidade)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estoque insuficiente: " + produto.getNome());
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Estoque insuficiente: " + produto.getNome());
             ItemPedido item = new ItemPedido();
             item.setPedido(pedido); item.setProduto(produto);
             item.setQuantidade(quantidade); item.setPrecoUnitario(produto.getPreco());

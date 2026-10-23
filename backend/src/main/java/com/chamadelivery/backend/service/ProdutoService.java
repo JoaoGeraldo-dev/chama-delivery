@@ -68,9 +68,11 @@ public class ProdutoService{
 
     }
 
+    @Transactional
     public Produto atualizar(Long id, ProdutoRequestDTO dto){
         validarProduto(dto);
-        Produto produto = produtoRepository.findById(id)
+        // Atualizar estoque pelo ADMIN também respeita a trava usada na venda.
+        Produto produto = produtoRepository.findByIdForUpdate(id)
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -97,8 +99,9 @@ public class ProdutoService{
         return produtoRepository.save(produto);
     }
 
+    @Transactional
     public Produto desativar(Long id){
-        Produto produto = produtoRepository.findById(id)
+        Produto produto = produtoRepository.findByIdForUpdate(id)
                 .orElseThrow(()->
                         new ResponseStatusException(
                                 HttpStatus.NOT_FOUND,
@@ -131,7 +134,10 @@ public class ProdutoService{
             );
         }
 
-        produto.setEstoque(produto.getEstoque() + quantidade);
+        int novoEstoque;
+        try { novoEstoque = Math.addExact(produto.getEstoque(), quantidade); }
+        catch (ArithmeticException e) { throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Estoque inválido"); }
+        produto.setEstoque(novoEstoque);
         return produtoRepository.save(produto);
     }
 

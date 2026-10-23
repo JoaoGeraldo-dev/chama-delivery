@@ -4,10 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#000000">
+  <script>try{if(localStorage.getItem("chama.theme.v1")==="light")document.documentElement.dataset.theme="light"}catch(e){}</script>
   <meta name="description" content="Chama Delivery — suas bebidas favoritas, direto até você.">
   <title>Chama Delivery | A sua gelada chega voando</title>
   <link rel="icon" type="image/png" href="assets/img/chama-garrafa.png">
-  <link rel="stylesheet" href="assets/style.css?v=062">
+  <link rel="stylesheet" href="assets/style.css?v=074">
+  <link rel="stylesheet" href="assets/theme.css?v=074">
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -19,6 +21,10 @@
       </button>
       <label class="header-search"><span aria-hidden="true">⌕</span><input type="search" id="searchInput" placeholder="Buscar cerveja, whisky, refrigerante..." aria-label="Buscar bebidas"></label>
       <div class="header-actions">
+        <button id="themeToggle" class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Ativar tema claro" title="Alternar tema claro e escuro">
+          <span class="theme-symbol" aria-hidden="true">☀</span>
+          <span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-thumb"></span></span>
+        </button>
         <button id="ordersBtn" class="nav-button" type="button" title="Meus pedidos"><span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Pedidos</span></button>
         <button id="accountBtn" class="nav-button" type="button"><span class="nav-icon" aria-hidden="true">♙</span><span id="accountLabel" class="nav-label">Entrar</span></button>
         <button id="cartBtn" class="cart-button" type="button" aria-label="Abrir carrinho"><span class="cart-icon" aria-hidden="true">♧</span><span class="cart-word">Carrinho</span><b id="cartCount" class="cart-count">0</b></button>
@@ -36,7 +42,13 @@
             <p>Bebidas favoritas, entrega rápida e sem complicação. É só pedir e deixar o resto com a gente.</p>
             <a href="#catalogo" class="hero-cta">Explorar bebidas <span aria-hidden="true">→</span></a>
           </div>
-          <div class="hero-art"><img src="assets/img/chama-banner.jpg" alt="Logo Chama Delivery: garrafa com chamas douradas e @chama.delivery"></div>
+          <div class="hero-art">
+            <img class="hero-art-dark" src="assets/img/chama-banner.jpg" alt="Logo Chama Delivery: garrafa com chamas douradas e @chama.delivery">
+            <div class="hero-art-light" role="img" aria-label="Logo Chama Delivery: garrafa com chamas douradas e @chama.delivery">
+              <img src="assets/img/chama-garrafa.png" alt="" aria-hidden="true">
+              <strong aria-hidden="true">@chama.delivery</strong>
+            </div>
+          </div>
         </section>
 
         <section class="delivery-shortcut" aria-label="Configurar endereço de entrega">
@@ -67,7 +79,7 @@
     </div>
     <section class="mobile-combo" aria-label="Combos"><div><h2><em>COMBOS</em> PRA TODA OCASIÃO</h2><p>Reúna a galera e economize.</p><button id="mobileComboBtn" class="outline-btn" type="button">Ver combos →</button></div><span class="combo-bottles" aria-hidden="true">♧ ♧ ♧</span></section>
   </main>
-  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Testes · Interface V06.2</span><a id="adminLink" href="/admin.html" hidden>Painel ADMIN</a><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Testes · Interface V07.3</span><a id="adminLink" href="/admin.html" hidden>Painel ADMIN</a><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
   <nav class="mobile-nav" aria-label="Navegação"><a class="active" href="#inicio"><span>⌂</span>Início</a><a href="#catalogo"><span>▦</span>Categorias</a><button id="mobileCartBtn" type="button"><span>♧</span>Carrinho</button><button id="mobileOrdersBtn" type="button"><span>☷</span>Pedidos</button><button id="mobileAccountBtn" type="button"><span>♙</span>Conta</button></nav>
 
   <div id="backdrop" class="backdrop" hidden></div>
@@ -102,6 +114,6 @@
   </section>
   <section id="ordersModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Meus pedidos" hidden><div class="modal-head"><h2>Meus pedidos</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div><div id="ordersContent"></div></section>
   <section id="ageModal" class="age-overlay" role="dialog" aria-modal="true" aria-label="Confirmação de idade para pedido" hidden><div class="age-card"><div class="modal-head"><div><span class="section-kicker">FINALIZAÇÃO DE PEDIDO</span><h2>Confirme sua idade</h2></div><button id="closeAge" class="close-btn" type="button" aria-label="Fechar">×</button></div><p>Informe sua data de nascimento para continuar. Clientes menores de 18 anos podem comprar somente produtos sem álcool.</p><form id="ageForm"><label for="ageBirthInput">Data de nascimento</label><input type="date" id="ageBirthInput" required autocomplete="bday"><p id="ageError" class="form-error" role="alert"></p><button id="ageSubmit" class="primary-btn" type="submit">Salvar e continuar →</button></form><small>A data informada será validada. Para bebidas alcoólicas, idade e identidade deverão ser verificadas na entrega.</small></div></section>
-  <script src="assets/app.js?v=072" defer></script>
+  <script src="assets/app.js?v=073" defer></script>
 </body>
 </html>

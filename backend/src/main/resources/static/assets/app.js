@@ -1,8 +1,20 @@
-/* Chama Delivery V07.2 — endereços acessíveis pela página inicial; sem dependências externas. */
+/* Chama Delivery V07.3 — endereços acessíveis pela página inicial; sem dependências externas. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
   const money = n => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(Number(n) || 0);
+  // Preferência visual: nunca armazena dados de conta, apenas claro/escuro.
+  function setTheme(theme) {
+    const light = theme === 'light';
+    document.documentElement.dataset.theme = light ? 'light' : 'dark';
+    const toggle = $('themeToggle');
+    toggle.setAttribute('aria-checked', String(light));
+    toggle.setAttribute('aria-label', light ? 'Ativar tema escuro' : 'Ativar tema claro');
+    toggle.setAttribute('title', light ? 'Mudar para tema escuro' : 'Mudar para tema claro');
+    toggle.querySelector('.theme-symbol').textContent = light ? '☾' : '☀';
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content',light ? '#ffffff' : '#000000');
+    try { localStorage.setItem('chama.theme.v1', light ? 'light' : 'dark'); } catch (_) {}
+  }
   const sessionStore = { get: key => { try { return sessionStorage.getItem(key); } catch { return null; } }, set: (key,value) => { try { sessionStorage.setItem(key,value); } catch {} }, remove: key => { try { sessionStorage.removeItem(key); } catch {} } };
   const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
   // Produtos de demonstração: ilustrações e preços FICTÍCIOS. Não representam o estoque da adega.
@@ -465,11 +477,17 @@
       state.cart={};saveCart();closeOverlay();toast(`Pedido de teste #${result.id} criado! Frete ${money(result.frete)} · Total ${money(result.total)}`);
       await loadProducts();
     } catch(error) {
-      if (state.auth?.token === loginQueConfirmou)
-        $('addressError').textContent=error.status===401?'Sessão expirada. Faça login novamente.':`Pedido não criado: ${error.message}`;
+      if (state.auth?.token === loginQueConfirmou) {
+        $('addressError').textContent=error.status===401?'Sessão expirada. Faça login novamente.':
+          error.status===409?'Estoque mudou enquanto você comprava. Atualizamos os produtos; revise seu carrinho.':`Pedido não criado: ${error.message}`;
+        if (error.status===409) await loadProducts();
+      }
     } finally { if (state.auth?.token === loginQueConfirmou) updateQuoteUI(); }
   }
   function bind() {
+    $('themeToggle').addEventListener('click', () => {
+      setTheme(document.documentElement.dataset.theme === 'light' ? 'dark' : 'light');
+    });
     $('searchInput').addEventListener('input',e=>{state.search=e.target.value;renderProducts();});
     $('categoryList').addEventListener('click',e=>{const b=e.target.closest('[data-category]');if(b){state.category=b.dataset.category;renderCategories();renderProducts();}});
     $('productGrid').addEventListener('click',e=>{const b=e.target.closest('[data-add]');const fav=e.target.closest('[data-favorite]');if(b)addToCart(b.dataset.add);if(fav){const id=String(fav.dataset.favorite);state.favorites.has(id)?state.favorites.delete(id):state.favorites.add(id);try{localStorage.setItem('chama.favorites.v1',JSON.stringify([...state.favorites]));}catch{}renderProducts();}});
@@ -536,7 +554,7 @@
   function init() {
     // Corrige também logins ENTREGADOR realizados antes de instalar esta versão.
     if (redirecionarEntregador(state.auth)) return;
-    bind();updateAccount();renderCartCount();
+    bind();setTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');updateAccount();renderCartCount();
     loadProducts();
   }
   init();
