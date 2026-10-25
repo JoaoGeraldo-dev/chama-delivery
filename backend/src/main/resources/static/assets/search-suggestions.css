@@ -1,0 +1,36 @@
+/* V09.3 — sugestões de busca para desktop e celular. */
+.header-search { position:relative; padding:0; overflow:visible; }
+.search-input-row { display:flex; align-items:center; gap:12px; padding:0 17px; width:100%; height:100%; min-width:0; cursor:text; }
+.search-input-row>span { font-size:29px; color:#bfc3c8; line-height:1; }
+.header-search .search-input-row input { width:100%; min-width:0; outline:0; border:0; background:transparent; color:inherit; font-size:13px; }
+.search-suggestions { position:absolute; top:calc(100% + 8px); left:0; right:0; z-index:35; overflow:auto; max-height:min(405px,60dvh); border:1px solid #48413a; background:#101010; color:#fff; border-radius:14px; box-shadow:0 20px 38px #0008; padding:6px; }
+.search-suggestions[hidden] { display:none !important; }
+.search-suggestion { width:100%; display:flex; align-items:center; text-align:left; gap:12px; background:transparent; color:inherit; padding:9px 10px; border:0; border-radius:10px; cursor:pointer; font:inherit; }
+.search-suggestion:hover, .search-suggestion.active, .search-suggestion:focus-visible { background:#30220e; outline:2px solid #bc7900; outline-offset:-2px; }
+.search-suggestion-thumb { display:grid; place-items:center; width:46px; height:53px; border:1px solid #343434; border-radius:9px; flex-shrink:0; font-size:22px; }
+.search-suggestion-thumb img { display:block; object-fit:contain; height:47px; width:42px; }
+.search-suggestion-info { display:flex; flex-direction:column; gap:4px; flex:1; min-width:0; }
+.search-suggestion-info strong { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:13px; font-weight:750; }
+.search-suggestion-info small { font-size:11px; color:#b8b8b8; }
+.search-suggestion-price { font-size:13px; font-weight:800; color:#ffb300; white-space:nowrap; }
+.search-suggestions-empty { padding:14px 12px; font-size:13px; margin:0; color:#bababa; }
+html[data-theme="light"] .search-input-row>span { color:#525963; }
+html[data-theme="light"] .search-suggestions { background:#fff; color:#171717; border-color:#dedede; box-shadow:0 18px 34px #16161628; }
+html[data-theme="light"] .search-suggestion:hover, html[data-theme="light"] .search-suggestion.active, html[data-theme="light"] .search-suggestion:focus-visible {background:#fff0d8;outline-color:#d07b00;}
+html[data-theme="light"] .search-suggestion-thumb { border-color:#e5e5e5; }
+html[data-theme="light"] .search-suggestion-info small, html[data-theme="light"] .search-suggestions-empty { color:#595959; }
+html[data-theme="light"] .search-suggestion-price { color:#a65a00; }
+@media(max-width:700px) {
+  .search-input-row { padding:0 12px; gap:9px; }
+  .search-input-row>span {font-size:23px;}
+  .search-suggestions {top:calc(100% + 5px); max-height:min(370px,50dvh);}
+  .search-suggestion {padding:8px 7px;gap:9px;}
+  .search-suggestion-thumb {width:39px;height:46px;}
+  .search-suggestion-thumb img {width:35px;height:42px;}
+  .search-suggestion-info strong {font-size:12px;}
+  .search-suggestion-info small {font-size:10px;}
+  .search-suggestion-price {font-size:12px;}
+}
+
+#catalogo { scroll-margin-top:105px; }
+@media(max-width:700px) { #catalogo { scroll-margin-top:16px; } }

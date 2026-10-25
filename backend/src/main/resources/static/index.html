@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="assets/style.css?v=080">
   <link rel="stylesheet" href="assets/theme.css?v=080">
   <link rel="stylesheet" href="assets/profile.css?v=092">
+  <link rel="stylesheet" href="assets/search-suggestions.css?v=093">
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -20,7 +21,10 @@
       <button class="delivery-tag" id="addressBtn" type="button" title="Escolher endereço para entrega">
         <span class="pin-icon" aria-hidden="true">⌖</span><span><small>Entregar em</small><b><span id="deliveryLocation">Área de entrega a definir</span> <span class="chevron">⌄</span></b></span>
       </button>
-      <label class="header-search"><span aria-hidden="true">⌕</span><input type="search" id="searchInput" placeholder="Buscar cerveja, whisky, refrigerante..." aria-label="Buscar bebidas"></label>
+      <div class="header-search" id="searchBox">
+        <label class="search-input-row" for="searchInput"><span aria-hidden="true">⌕</span><input type="search" id="searchInput" placeholder="Buscar cerveja, whisky, refrigerante..." aria-label="Buscar bebidas" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchSuggestions" autocomplete="off"></label>
+        <div id="searchSuggestions" class="search-suggestions" role="listbox" aria-label="Sugestões de produtos" hidden></div>
+      </div>
       <div class="header-actions">
         <button id="themeToggle" class="theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Ativar tema claro" title="Alternar tema claro e escuro">
           <span class="theme-symbol" aria-hidden="true">☀</span>
@@ -80,7 +84,7 @@
     </div>
     <section class="mobile-combo" aria-label="Combos"><div><h2><em>COMBOS</em> PRA TODA OCASIÃO</h2><p>Reúna a galera e economize.</p><button id="mobileComboBtn" class="outline-btn" type="button">Ver combos →</button></div><span class="combo-bottles" aria-hidden="true">♧ ♧ ♧</span></section>
   </main>
-  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Testes · Interface V09.2</span><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Testes · Interface V09.3</span><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
   <nav class="mobile-nav" aria-label="Navegação"><a class="active" href="#inicio"><span>⌂</span>Início</a><a href="#catalogo"><span>▦</span>Categorias</a><button id="mobileCartBtn" type="button"><span>♧</span>Carrinho</button><button id="mobileOrdersBtn" type="button"><span>☷</span>Pedidos</button><button id="mobileAccountBtn" type="button"><span>♙</span>Conta</button></nav>
 
   <div id="backdrop" class="backdrop" hidden></div>
@@ -154,6 +158,6 @@
   </section>
   <section id="ordersModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Meus pedidos" hidden><div class="modal-head"><h2>Meus pedidos</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div><div id="ordersContent"></div></section>
   <section id="ageModal" class="age-overlay" role="dialog" aria-modal="true" aria-label="Confirmação de idade para pedido" hidden><div class="age-card"><div class="modal-head"><div><span class="section-kicker">FINALIZAÇÃO DE PEDIDO</span><h2>Confirme sua idade</h2></div><button id="closeAge" class="close-btn" type="button" aria-label="Fechar">×</button></div><p>Informe sua data de nascimento para continuar. Clientes menores de 18 anos podem comprar somente produtos sem álcool.</p><form id="ageForm"><label for="ageBirthInput">Data de nascimento</label><input type="date" id="ageBirthInput" required autocomplete="bday"><p id="ageError" class="form-error" role="alert"></p><button id="ageSubmit" class="primary-btn" type="submit">Salvar e continuar →</button></form><small>A data informada será validada. Para bebidas alcoólicas, idade e identidade deverão ser verificadas na entrega.</small></div></section>
-  <script src="assets/app.js?v=092" defer></script>
+  <script src="assets/app.js?v=093" defer></script>
 </body>
 </html>

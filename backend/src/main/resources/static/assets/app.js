@@ -1,4 +1,4 @@
-/* Chama Delivery V07.3 — endereços acessíveis pela página inicial; sem dependências externas. */
+/* Chama Delivery V09.3 — sugestões de busca acessíveis e catálogo protegido por idade. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -17,6 +17,7 @@
   }
   const sessionStore = { get: key => { try { return sessionStorage.getItem(key); } catch { return null; } }, set: (key,value) => { try { sessionStorage.setItem(key,value); } catch {} }, remove: key => { try { sessionStorage.removeItem(key); } catch {} } };
   const safe = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' })[c]);
+  const normalizarBusca = valor => String(valor ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase('pt-BR').trim();
   // Produtos de demonstração: ilustrações e preços FICTÍCIOS. Não representam o estoque da adega.
   const makeDemo = (id,nome,descricao,preco,estoque,categoria,img) => ({id,nome,descricao,preco,estoque,ativo:true,categoria:{nome:categoria},imagemUrl:`assets/img/${img}.svg`});
   const demoProducts = [
@@ -144,15 +145,82 @@
     $('categoryList').innerHTML = ['Todas',...cats].map(c => `<button class="category-btn ${state.category === c ? 'active' : ''}" data-category="${safe(c)}" type="button" aria-pressed="${state.category===c}"><span class="category-icon" aria-hidden="true">${categoryIcon[c]||'◈'}</span>${safe(c)}</button>`).join('');
   }
   function renderProducts() {
-    const term = state.search.trim().toLocaleLowerCase('pt-BR');
+    const term = normalizarBusca(state.search);
     const list = state.products.filter(p => (!isMinor() || !requiresAdult(p)) &&
       (state.category === 'Todas' || (p.categoria?.nome || 'Outros') === state.category) &&
-      `${p.nome} ${p.descricao || ''}`.toLocaleLowerCase('pt-BR').includes(term));
+      normalizarBusca(`${p.nome} ${p.descricao || ''} ${p.categoria?.nome || ''}`).includes(term));
     $('catalogMessage').textContent = `${list.length} ${list.length===1?'produto':'produtos'}${isMinor() ? ' sem álcool · conta menor de 18 anos' : ''}`;
     $('productGrid').innerHTML = list.length ? list.map(p => {
       const stock = Number(p.estoque) || 0;
       return `<article class="product-card"><div class="product-picture">${visual(p)}<span class="product-tag ${stock<=0?'out':''}">${stock <= 0 ? 'Esgotado' : 'Disponível'}</span><button type="button" class="favorite ${state.favorites.has(String(p.id))?'active':''}" data-favorite="${safe(p.id)}" aria-label="${state.favorites.has(String(p.id))?'Remover dos':'Adicionar aos'} favoritos: ${safe(p.nome)}" title="Favoritar">${state.favorites.has(String(p.id))?'♥':'♡'}</button></div><div class="product-body"><span class="product-category">${safe(p.categoria?.nome || 'Bebidas')}</span><h3>${safe(p.nome)}</h3><p class="product-desc">${safe(p.descricao || '')}</p><div class="product-bottom"><span class="product-price">${money(p.preco)}</span><button class="add-btn" type="button" aria-label="Adicionar ${safe(p.nome)} ao carrinho" data-add="${safe(p.id)}" ${stock <= 0 ? 'disabled' : ''}>+</button></div></div></article>`;
     }).join('') : '<div class="empty-products">Nenhuma bebida encontrada. Tente outra busca ou categoria.</div>';
+    renderSearchSuggestions();
+  }
+  // Sugestões locais derivadas do mesmo catálogo da loja (não fazem requisições extras).
+  // A lista respeita a classificação etária; produtos sem estoque aparecem como esgotados.
+  let sugestoesAtuais = [];
+  let sugestaoAtiva = -1;
+  function fecharSugestoes() {
+    sugestoesAtuais = [];
+    sugestaoAtiva = -1;
+    $('searchSuggestions').hidden = true;
+    $('searchSuggestions').replaceChildren();
+    $('searchInput').setAttribute('aria-expanded', 'false');
+    $('searchInput').removeAttribute('aria-activedescendant');
+  }
+  function atualizarSugestaoAtiva() {
+    const itens = $('searchSuggestions').querySelectorAll('[data-suggestion-id]');
+    itens.forEach((item,indice) => {
+      item.classList.toggle('active', indice === sugestaoAtiva);
+      item.setAttribute('aria-selected', String(indice === sugestaoAtiva));
+    });
+    const ativo = itens[sugestaoAtiva];
+    if (ativo) {
+      $('searchInput').setAttribute('aria-activedescendant', ativo.id);
+      ativo.scrollIntoView({block:'nearest'});
+    } else $('searchInput').removeAttribute('aria-activedescendant');
+  }
+  function renderSearchSuggestions() {
+    const entrada = $('searchInput');
+    const termo = normalizarBusca(state.search);
+    if (!termo || document.activeElement !== entrada) { fecharSugestoes(); return; }
+    const pontuacao = p => {
+      const nome = normalizarBusca(p.nome);
+      if (nome.startsWith(termo)) return 0;
+      if (nome.includes(termo)) return 1;
+      return 2;
+    };
+    sugestoesAtuais = state.products
+      .filter(p => (!isMinor() || !requiresAdult(p)) &&
+        normalizarBusca(`${p.nome} ${p.descricao || ''} ${p.categoria?.nome || ''}`).includes(termo))
+      .sort((a,b) => pontuacao(a)-pontuacao(b) || Number(b.estoque>0)-Number(a.estoque>0) || String(a.nome).localeCompare(String(b.nome),'pt-BR'))
+      .slice(0,6);
+    const dropdown = $('searchSuggestions');
+    sugestaoAtiva = -1;
+    dropdown.innerHTML = sugestoesAtuais.length ? sugestoesAtuais.map((p,indice) => {
+      const imagem = imageUrl(p.imagemUrl);
+      const thumb = imagem ? `<img src="${imagem}" alt="" loading="lazy" onerror="this.style.display='none'">` : `<span aria-hidden="true">${emoji(p)}</span>`;
+      const esgotado = Number(p.estoque) <= 0;
+      return `<button id="searchSuggestion${indice}" type="button" class="search-suggestion" role="option" aria-selected="false" data-suggestion-id="${safe(p.id)}">
+        <span class="search-suggestion-thumb">${thumb}</span>
+        <span class="search-suggestion-info"><strong>${safe(p.nome)}</strong><small>${safe(p.categoria?.nome || 'Bebidas')} · ${esgotado?'Esgotado':'Disponível'}</small></span>
+        <span class="search-suggestion-price">${money(p.preco)}</span>
+      </button>`;
+    }).join('') : '<p class="search-suggestions-empty">Nenhum produto encontrado.</p>';
+    dropdown.hidden = false;
+    entrada.setAttribute('aria-expanded', 'true');
+  }
+  function selecionarSugestao(id) {
+    const produto = getProduct(id);
+    if (!produto || (isMinor() && requiresAdult(produto))) {fecharSugestoes();return;}
+    state.category = 'Todas';
+    state.search = produto.nome;
+    $('searchInput').value = produto.nome;
+    renderCategories();
+    renderProducts();
+    fecharSugestoes();
+    $('searchInput').blur();
+    document.getElementById('catalogo').scrollIntoView({behavior:'smooth',block:'start'});
   }
   async function jsonFetch(path, options = {}) {
     const controller = new AbortController();
@@ -734,6 +802,31 @@
       if (event.key === 'chama.theme.v1') setTheme(event.newValue === 'light' ? 'light' : 'dark');
     });
     $('searchInput').addEventListener('input',e=>{state.search=e.target.value;renderProducts();});
+    $('searchInput').addEventListener('focus',renderSearchSuggestions);
+    $('searchInput').addEventListener('keydown',event => {
+      if (event.key === 'Escape') {if (!$('searchSuggestions').hidden) {event.preventDefault();event.stopPropagation();fecharSugestoes();}return;}
+      if ($('searchSuggestions').hidden || !sugestoesAtuais.length) return;
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        sugestaoAtiva = event.key === 'ArrowDown'
+          ? (sugestaoAtiva + 1) % sugestoesAtuais.length
+          : (sugestaoAtiva <= 0 ? sugestoesAtuais.length - 1 : sugestaoAtiva - 1);
+        atualizarSugestaoAtiva();
+      } else if (event.key === 'Enter' && sugestaoAtiva >= 0) {
+        event.preventDefault();
+        selecionarSugestao(sugestoesAtuais[sugestaoAtiva].id);
+      } else if (event.key === 'Tab') fecharSugestoes();
+    });
+    $('searchSuggestions').addEventListener('click',event => {
+      const item = event.target.closest('[data-suggestion-id]');
+      if (item) selecionarSugestao(item.dataset.suggestionId);
+    });
+    document.addEventListener('pointerdown',event => {
+      if (!event.target.closest('#searchBox')) fecharSugestoes();
+    });
+    document.addEventListener('focusin',event => {
+      if (!event.target.closest('#searchBox')) fecharSugestoes();
+    });
     $('categoryList').addEventListener('click',e=>{const b=e.target.closest('[data-category]');if(b){state.category=b.dataset.category;renderCategories();renderProducts();}});
     $('productGrid').addEventListener('click',e=>{const b=e.target.closest('[data-add]');const fav=e.target.closest('[data-favorite]');if(b)addToCart(b.dataset.add);if(fav){const id=String(fav.dataset.favorite);state.favorites.has(id)?state.favorites.delete(id):state.favorites.add(id);try{localStorage.setItem('chama.favorites.v1',JSON.stringify([...state.favorites]));}catch{}renderProducts();}});
     $('cartBtn').addEventListener('click',()=>openOverlay('cartDrawer'));
