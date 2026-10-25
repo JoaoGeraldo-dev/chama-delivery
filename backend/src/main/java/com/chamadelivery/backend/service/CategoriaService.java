@@ -15,6 +15,10 @@ public class CategoriaService {
     }
 
     public Categoria salvar(Categoria categoria){
+        if (categoria == null || categoria.getNome() == null || categoria.getNome().isBlank() || categoria.getNome().length() > 80)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST, "Nome de categoria inválido");
+        categoria.setId(null);
+        categoria.setNome(categoria.getNome().trim());
         return categoriaRepository.save(categoria);
     }
 

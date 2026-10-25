@@ -24,6 +24,7 @@ public class ProdutoService{
         this.categoriaRepository = categoriaRepository;
     }
 
+    @Transactional
     public Produto salvar(ProdutoRequestDTO dto){
         validarProduto(dto);
         Categoria categoria = categoriaRepository
@@ -37,7 +38,7 @@ public class ProdutoService{
 
         Produto produto = new Produto();
 
-        produto.setNome(dto.getNome());
+        produto.setNome(dto.getNome().trim());
         produto.setDescricao(dto.getDescricao());
         produto.setPreco(dto.getPreco());
         produto.setEstoque(dto.getEstoque());
@@ -50,11 +51,49 @@ public class ProdutoService{
         return produtoRepository.save(produto);
     }
 
-    private void validarProduto(ProdutoRequestDTO dto) {
+    @Transactional(readOnly = true)
+    public List<Produto> listarParaAdmin() {
+        return produtoRepository.findAllByOrderByNomeAsc();
+    }
+
+    /** Não altera estoque: ajuste por variação bloqueada para evitar sobrescrever uma compra concorrente. */
+    @Transactional
+    public Produto atualizarDetalhes(Long id, ProdutoRequestDTO dto) {
+        validarDetalhes(dto);
+        Produto produto = produtoRepository.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+        Categoria categoria = categoriaRepository.findById(dto.getCategoriaId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Categoria não encontrada"));
+        produto.setNome(dto.getNome().trim());
+        produto.setDescricao(dto.getDescricao() == null ? null : dto.getDescricao().trim());
+        produto.setPreco(dto.getPreco());
+        produto.setImagemUrl(dto.getImagemUrl());
+        produto.setAtivo(dto.getAtivo() == null ? produto.getAtivo() : dto.getAtivo());
+        produto.setAlcoolico(dto.getAlcoolico() == null ? produto.getAlcoolico() : dto.getAlcoolico());
+        produto.setCategoria(categoria);
+        return produtoRepository.save(produto);
+    }
+
+    private void validarDetalhes(ProdutoRequestDTO dto) {
         if (dto == null || dto.getCategoriaId() == null || dto.getNome() == null || dto.getNome().isBlank()
+                || dto.getNome().length() > 120 || (dto.getDescricao() != null && dto.getDescricao().length() > 1500)
                 || dto.getPreco() == null || dto.getPreco().signum() < 0
-                || dto.getEstoque() == null || dto.getEstoque() < 0) {
+                || dto.getPreco().scale() > 2 || dto.getPreco().compareTo(new java.math.BigDecimal("9999999.99")) > 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Dados de produto inválidos");
+        }
+        String url = dto.getImagemUrl();
+        if (url != null && !url.isBlank() && (url.length() > 500 || !(
+                url.matches("/media/produtos/[0-9a-fA-F-]{36}\\.(png|jpg)") ||
+                url.matches("assets/img/[a-zA-Z0-9-]+\\.svg") ||
+                url.matches("https://[a-zA-Z0-9./_?&=%+:#-]+")))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "URL de foto não permitida");
+        }
+    }
+
+    private void validarProduto(ProdutoRequestDTO dto) {
+        validarDetalhes(dto);
+        if (dto.getEstoque() == null || dto.getEstoque() < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estoque inicial inválido");
         }
     }
     public Produto buscarPorId(Long id){
@@ -68,35 +107,10 @@ public class ProdutoService{
 
     }
 
+    /** Compatibilidade com o PUT antigo: altera dados comerciais, sem sobrescrever estoque. */
     @Transactional
-    public Produto atualizar(Long id, ProdutoRequestDTO dto){
-        validarProduto(dto);
-        // Atualizar estoque pelo ADMIN também respeita a trava usada na venda.
-        Produto produto = produtoRepository.findByIdForUpdate(id)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "O produto nao encontrado"
-                        )
-                );
-
-        Categoria categoria = categoriaRepository.findById(dto.getCategoriaId())
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Categoria nao foi encontrada"
-                        )
-                );
-        produto.setNome(dto.getNome());
-        produto.setDescricao(dto.getDescricao());
-        produto.setPreco(dto.getPreco());
-        produto.setEstoque(dto.getEstoque());
-        produto.setImagemUrl(dto.getImagemUrl());
-        if (dto.getAtivo() != null) produto.setAtivo(dto.getAtivo());
-        if (dto.getAlcoolico() != null) produto.setAlcoolico(dto.getAlcoolico());
-        produto.setCategoria(categoria);
-
-        return produtoRepository.save(produto);
+    public Produto atualizar(Long id, ProdutoRequestDTO dto) {
+        return atualizarDetalhes(id, dto);
     }
 
     @Transactional

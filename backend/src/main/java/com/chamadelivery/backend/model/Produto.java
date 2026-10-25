@@ -29,6 +29,7 @@ public class Produto {
     @Column(nullable = false)
     private Integer estoque;
 
+    @Column(length = 500)
     private String imagemUrl;
 
     /** Nulo apenas em produtos anteriores à classificação; os demais devem ser marcados pelo ADMIN. */

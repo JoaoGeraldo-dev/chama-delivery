@@ -227,7 +227,7 @@
     if (quantity) state.cart[id] = quantity; else delete state.cart[id];
     saveCart(); renderCart();
   }
-  const overlays = ['cartDrawer','authModal','ordersModal','addressModal','pixModal'];
+  const overlays = ['cartDrawer','authModal','ordersModal','addressModal','pixModal','profileModal'];
   function closeOverlay() {
     overlays.forEach(id => $(id).hidden = true);
     $('backdrop').hidden = true;
@@ -256,7 +256,7 @@
     mobileOrders.title = navOrders.title;
     mobileOrders.setAttribute('aria-label', navOrders.title);
     $('accountLabel').textContent = state.auth ? state.auth.nome?.split(' ')[0] || 'Conta' : 'Entrar';
-    $('accountBtn').title = state.auth ? 'Sair da conta (clique para sair)' : 'Entrar na conta';
+    $('accountBtn').title = state.auth ? 'Abrir meu perfil' : 'Entrar na conta';
     if (!state.auth) $('addressShortcutStatus').textContent = 'Entre ou cadastre-se para salvar um endereço e consultar o frete.';
     else if (!state.quote) $('addressShortcutStatus').textContent = 'Clique em Cadastrar endereço para consultar o valor de entrega.';
   }
@@ -274,6 +274,148 @@
     location.replace('/motoboy.html');
     return true;
   }
+  // ADMIN usa uma área de gestão, nunca o checkout da loja.
+  function redirecionarAdministrador(auth) {
+    if (auth?.role !== 'ADMIN' || !auth.token) return false;
+    sessionStore.set('chama.admin.auth.v1', auth.token);
+    sessionStore.remove('chama.auth.v1');
+    state.auth = null;
+    state.ageStatus = null;
+    limparDadosDeEnderecoDaSessao();
+    location.replace('/admin.html');
+    return true;
+  }
+  // Fotos de perfil não são públicas: busca autenticada e URL temporária, somente em memória.
+  let fotoPerfilUrl = null;
+  function iniciais(nome) {
+    const palavras = String(nome || '').trim().split(/\s+/).filter(Boolean);
+    return (palavras.length > 1 ? palavras[0][0] + palavras[palavras.length - 1][0] : palavras[0]?.slice(0,2) || '?').toUpperCase();
+  }
+  function limparFotoPerfil() {
+    if (fotoPerfilUrl) URL.revokeObjectURL(fotoPerfilUrl);
+    fotoPerfilUrl = null;
+    $('profilePhoto').hidden = true;
+    $('profilePhoto').removeAttribute('src');
+    $('profileInitials').hidden = false;
+    $('accountAvatar').hidden = true;
+    $('accountAvatar').removeAttribute('src');
+    $('accountAvatarFallback').hidden = false;
+    $('profileRemovePhoto').hidden = true;
+  }
+  function exibirDadosDoPerfil(pessoa) {
+    $('profileName').textContent = pessoa.nome || 'Cliente';
+    $('profileEmail').textContent = pessoa.email || '';
+    $('profileNameInput').value = pessoa.nome || '';
+    $('profileEmailReadonly').value = pessoa.email || '';
+    $('profileInitials').textContent = iniciais(pessoa.nome);
+  }
+  async function carregarFotoPerfil() {
+    if (!state.auth?.token || state.demo) {limparFotoPerfil();return;}
+    const token = state.auth.token;
+    try {
+      const resposta = await fetch('/usuarios/me/foto', {headers:{Authorization:`Bearer ${token}`}, cache:'no-store'});
+      if (state.auth?.token !== token) return;
+      if (!resposta.ok) { limparFotoPerfil(); return; }
+      const blob = await resposta.blob();
+      if (state.auth?.token !== token) return;
+      if (blob.type !== 'image/png' || blob.size > 1024 * 1024) {limparFotoPerfil();return;}
+      limparFotoPerfil();
+      fotoPerfilUrl = URL.createObjectURL(blob);
+      $('profilePhoto').src = fotoPerfilUrl; $('profilePhoto').hidden = false;
+      $('profileInitials').hidden = true;
+      $('accountAvatar').src = fotoPerfilUrl; $('accountAvatar').hidden = false;
+      $('accountAvatarFallback').hidden = true;
+      $('profileRemovePhoto').hidden = false;
+    } catch {if (state.auth?.token === token) limparFotoPerfil();}
+  }
+  async function abrirPerfil() {
+    if (!state.auth) {openAuth();return;}
+    exibirDadosDoPerfil(state.auth);
+    $('profileError').textContent = '';
+    $('profilePhotoError').textContent = '';
+    $('profilePasswordForm').reset();
+    openOverlay('profileModal');
+    const token = state.auth.token;
+    try {
+      const perfil = await jsonFetch('/usuarios/me', {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
+      if (state.auth?.token !== token) return;
+      state.auth = {...state.auth, nome:perfil.nome, email:perfil.email};
+      sessionStore.set('chama.auth.v1',JSON.stringify(state.auth));
+      exibirDadosDoPerfil(perfil);
+      updateAccount();
+      if (!perfil.fotoDisponivel) limparFotoPerfil();
+      else await carregarFotoPerfil();
+    } catch(error) {
+      if (state.auth?.token === token) $('profileError').textContent = error.status === 401
+        ? 'Sessão expirada. Saia e entre novamente.' : 'Não foi possível atualizar os dados: ' + error.message;
+    }
+  }
+  function sairDaConta() {
+    state.auth = null;
+    state.ageStatus = null;
+    sessionStore.remove('chama.auth.v1');
+    limparFotoPerfil();
+    limparDadosDeEnderecoDaSessao();
+    state.cart = {}; saveCart(); renderCart();
+    closeOverlay(); updateAccount(); applyAgeRestrictions();
+    $('profilePasswordForm').reset();
+    toast('Você saiu da sua conta.');
+  }
+  async function salvarNomePerfil(evento) {
+    evento.preventDefault();
+    if (!state.auth) return;
+    const token=state.auth.token;
+    const btn=$('profileNameSave');btn.disabled=true;$('profileError').textContent='';
+    try {
+      const perfil=await jsonFetch('/usuarios/me',{method:'PATCH',headers:{Authorization:`Bearer ${token}`},body:JSON.stringify({nome:$('profileNameInput').value.trim()})});
+      if (state.auth?.token !== token) return;
+      state.auth={...state.auth,nome:perfil.nome};
+      sessionStore.set('chama.auth.v1',JSON.stringify(state.auth));
+      exibirDadosDoPerfil(state.auth);updateAccount();toast('Nome atualizado!');
+    } catch(e) {if (state.auth?.token===token) $('profileError').textContent='Erro ao alterar nome: '+e.message;}
+    finally{btn.disabled=false;}
+  }
+  async function alterarSenhaPerfil(evento) {
+    evento.preventDefault();
+    if (!state.auth) return;
+    const token=state.auth.token, btn=$('profilePasswordSave');btn.disabled=true;$('profileError').textContent='';
+    try {
+      const res=await fetch('/usuarios/me/senha',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({senhaAtual:$('profileOldPassword').value,novaSenha:$('profileNewPassword').value})});
+      if (state.auth?.token !== token) return;
+      if (!res.ok) throw new Error(res.status===400?'Confira a senha atual e os requisitos da nova senha.':`HTTP ${res.status}`);
+      // Força novo login na UI após a troca; tokens antigos só expiram no servidor conforme política JWT.
+      sairDaConta();toast('Senha alterada! Entre novamente com a senha nova.');openAuth();
+    } catch(e){if (state.auth?.token===token) $('profileError').textContent='Não foi possível alterar a senha: '+e.message;}
+    finally{btn.disabled=false;}
+  }
+  async function enviarFotoPerfil() {
+    const arquivo=$('profilePhotoInput').files?.[0];
+    if (!arquivo || !state.auth) return;
+    $('profilePhotoError').textContent='';
+    if (!['image/jpeg','image/png'].includes(arquivo.type) || arquivo.size > 2*1024*1024) {
+      $('profilePhotoError').textContent='Escolha JPG ou PNG de até 2 MB.';return;
+    }
+    const token=state.auth.token, dados=new FormData(); dados.append('foto',arquivo);
+    $('profilePhotoInput').disabled=true;
+    try {
+      const response=await fetch('/usuarios/me/foto',{method:'POST',headers:{Authorization:`Bearer ${token}`},body:dados});
+      if (state.auth?.token !== token) return;
+      if (!response.ok) throw new Error(`HTTP ${response.status}. Confira a foto escolhida.`);
+      await carregarFotoPerfil();toast('Foto de perfil atualizada!');
+    } catch(e){if(state.auth?.token===token)$('profilePhotoError').textContent='Falha ao enviar foto: '+e.message;}
+    finally{$('profilePhotoInput').disabled=false;$('profilePhotoInput').value='';}
+  }
+  async function removerFotoPerfil() {
+    if (!state.auth || !window.confirm('Remover a foto deste perfil?')) return;
+    const token=state.auth.token;
+    try {
+      const response=await fetch('/usuarios/me/foto',{method:'DELETE',headers:{Authorization:`Bearer ${token}`}});
+      if (state.auth?.token !== token) return;
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      limparFotoPerfil();toast('Foto removida!');
+    } catch(e){if(state.auth?.token===token)$('profilePhotoError').textContent='Falha ao remover foto: '+e.message;}
+  }
+
   function setAuthMode(mode) {
     state.authMode = mode;
     $('loginTab').classList.toggle('active', mode === 'login');
@@ -302,13 +444,14 @@
       const auth = await jsonFetch('/usuarios/login', { method:'POST', body:JSON.stringify({email,senha}) });
       if (!auth.token) throw new Error('Token ausente na resposta');
       if (redirecionarEntregador(auth)) return;
+      if (redirecionarAdministrador(auth)) return;
       const returnToCheckout = state.pendingCheckout;
       const returnToAddress = state.pendingAddress;
       state.auth = auth;
       limparDadosDeEnderecoDaSessao();
       sessionStore.set('chama.auth.v1',JSON.stringify(auth));
       state.ageStatus=null;
-      updateAccount(); closeOverlay(); await refreshAgeStatus(); toast(`Olá, ${auth.nome || 'cliente'}!`);
+      updateAccount(); closeOverlay(); await refreshAgeStatus(); void carregarFotoPerfil(); toast(`Olá, ${auth.nome || 'cliente'}!`);
       if (returnToCheckout || returnToAddress) await openAddresses();
     } catch (error) {
       $('authError').textContent = error.status === 401 || error.status === 404 ? 'E-mail ou senha inválidos.' : `Não foi possível entrar: ${error.message}`;
@@ -317,7 +460,7 @@
   async function showOrders() {
     // Contas administrativas acessam o painel pelo mesmo lugar onde
     // clientes abrem seus pedidos. A autorização continua no backend.
-    if (state.auth?.role === 'ADMIN') { window.location.assign('/admin.html'); return; }
+    if (state.auth?.role === 'ADMIN') { redirecionarAdministrador(state.auth); return; }
     if (state.demo) { toast('Meus pedidos estará disponível quando o backend estiver rodando.'); return; }
     if (!state.auth) { openAuth(); return; }
     openOverlay('ordersModal'); $('ordersContent').textContent = 'Carregando seus pedidos...';
@@ -621,23 +764,16 @@
     });
     $('ordersBtn').addEventListener('click',showOrders);
     $('mobileOrdersBtn').addEventListener('click',showOrders);
-    function accountAction(){
-      if (!state.auth) {openAuth();return;}
-      if (window.confirm('Deseja sair da sua conta?')) {
-        state.auth=null;
-        state.ageStatus=null;
-        sessionStore.remove('chama.auth.v1');
-        limparDadosDeEnderecoDaSessao();
-        // Outro usuário no mesmo navegador também não deve ver o carrinho anterior.
-        state.cart={};saveCart();renderCart();
-        closeOverlay();
-        updateAccount();
-        applyAgeRestrictions();
-        toast('Você saiu da sua conta.');
-      }
-    }
-    $('accountBtn').addEventListener('click',accountAction);
-    $('mobileAccountBtn').addEventListener('click',accountAction);
+    $('accountBtn').addEventListener('click',abrirPerfil);
+    $('mobileAccountBtn').addEventListener('click',abrirPerfil);
+    $('profileLogout').addEventListener('click',sairDaConta);
+    $('profileOrders').addEventListener('click',showOrders);
+    $('profileAddresses').addEventListener('click',openAddresses);
+    $('profileNameForm').addEventListener('submit',salvarNomePerfil);
+    $('profilePasswordForm').addEventListener('submit',alterarSenhaPerfil);
+    $('profilePhotoInput').addEventListener('change',enviarFotoPerfil);
+    $('profileRemovePhoto').addEventListener('click',removerFotoPerfil);
+    $('profileThemeToggle').addEventListener('click',()=>setTheme(document.documentElement.dataset.theme==='light'?'dark':'light'));
     function viewCombos(){state.category='Todas';renderCategories();renderProducts();document.getElementById('catalogo').scrollIntoView({behavior:'smooth'});toast('Combos serão cadastrados quando a adega definir seus produtos.');}
     $('comboBtn').addEventListener('click',viewCombos);
     $('mobileComboBtn').addEventListener('click',viewCombos);
@@ -665,8 +801,9 @@
   function init() {
     // Corrige também logins ENTREGADOR realizados antes de instalar esta versão.
     if (redirecionarEntregador(state.auth)) return;
+    if (redirecionarAdministrador(state.auth)) return;
     bind();setTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');updateAccount();renderCartCount();
-    loadProducts();loadPaymentConfig();
+    loadProducts();loadPaymentConfig(); if(state.auth) void carregarFotoPerfil();
   }
   init();
 })();

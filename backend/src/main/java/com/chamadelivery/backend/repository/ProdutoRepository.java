@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Optional;
 public interface ProdutoRepository extends JpaRepository<Produto, Long> {
     List<Produto> findByAtivoTrue();
+    List<Produto> findAllByOrderByNomeAsc();
     // Evita que pedidos simultâneos vendam as últimas unidades duas vezes.
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Produto p where p.id = :id")

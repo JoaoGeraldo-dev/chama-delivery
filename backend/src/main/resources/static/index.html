@@ -10,6 +10,7 @@
   <link rel="icon" type="image/png" href="assets/img/chama-garrafa.png">
   <link rel="stylesheet" href="assets/style.css?v=080">
   <link rel="stylesheet" href="assets/theme.css?v=080">
+  <link rel="stylesheet" href="assets/profile.css?v=092">
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -26,7 +27,7 @@
           <span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-thumb"></span></span>
         </button>
         <button id="ordersBtn" class="nav-button" type="button" title="Meus pedidos"><span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Pedidos</span></button>
-        <button id="accountBtn" class="nav-button" type="button"><span class="nav-icon" aria-hidden="true">♙</span><span id="accountLabel" class="nav-label">Entrar</span></button>
+        <button id="accountBtn" class="nav-button" type="button"><span class="nav-icon" id="accountAvatarSlot" aria-hidden="true"><span id="accountAvatarFallback">♙</span><img id="accountAvatar" alt="" hidden></span><span id="accountLabel" class="nav-label">Entrar</span></button>
         <button id="cartBtn" class="cart-button" type="button" aria-label="Abrir carrinho"><span class="cart-icon" aria-hidden="true">♧</span><span class="cart-word">Carrinho</span><b id="cartCount" class="cart-count">0</b></button>
       </div>
     </div>
@@ -79,7 +80,7 @@
     </div>
     <section class="mobile-combo" aria-label="Combos"><div><h2><em>COMBOS</em> PRA TODA OCASIÃO</h2><p>Reúna a galera e economize.</p><button id="mobileComboBtn" class="outline-btn" type="button">Ver combos →</button></div><span class="combo-bottles" aria-hidden="true">♧ ♧ ♧</span></section>
   </main>
-  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Testes · Interface V08.1</span><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
+  <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery — Testes · Interface V09.2</span><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
   <nav class="mobile-nav" aria-label="Navegação"><a class="active" href="#inicio"><span>⌂</span>Início</a><a href="#catalogo"><span>▦</span>Categorias</a><button id="mobileCartBtn" type="button"><span>♧</span>Carrinho</button><button id="mobileOrdersBtn" type="button"><span>☷</span>Pedidos</button><button id="mobileAccountBtn" type="button"><span>♙</span>Conta</button></nav>
 
   <div id="backdrop" class="backdrop" hidden></div>
@@ -90,6 +91,26 @@
   </aside>
 
   <section id="authModal" class="modal" role="dialog" aria-modal="true" aria-label="Entrar ou cadastrar" hidden><div class="modal-head"><div class="modal-logo"><img src="assets/img/chama-garrafa.png" width="38" height="45" alt=""> CHAMA DELIVERY</div><button class="close-btn" data-close aria-label="Fechar" type="button">×</button></div><h2 id="authTitle">Bem-vindo de volta!</h2><p id="authSubtitle" class="modal-subtitle">Entre para acompanhar seus pedidos.</p><div class="auth-tabs" role="group" aria-label="Tipo de acesso"><button id="loginTab" class="active" type="button">Entrar</button><button id="signupTab" type="button">Criar conta</button></div><form id="authForm"><label id="nameGroup" hidden>Seu nome<input name="nome" id="nameInput" autocomplete="name" placeholder="Como podemos te chamar?"></label><label id="birthGroup" hidden>Data de nascimento<input type="date" id="birthInput" name="dataNascimento" autocomplete="bday"></label><label>E-mail<input type="email" name="email" id="emailInput" autocomplete="email" placeholder="seuemail@exemplo.com" required></label><label>Senha<input type="password" name="senha" id="passwordInput" autocomplete="current-password" placeholder="Sua senha" required minlength="6"></label><div id="authError" class="form-error" role="alert"></div><button id="authSubmit" class="primary-btn" type="submit">Entrar na minha conta →</button></form><p class="small-print">Ambiente de testes. Não use senhas reais ou dados pessoais sensíveis.</p></section>
+
+
+  <section id="profileModal" class="modal profile-modal" role="dialog" aria-modal="true" aria-label="Meu perfil" hidden>
+    <div class="modal-head"><div><span class="section-kicker">MINHA CONTA</span><h2>Meu perfil</h2></div><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div>
+    <div class="profile-overview">
+      <div class="profile-photo" id="profilePhotoBox"><span id="profileInitials">?</span><img id="profilePhoto" alt="Foto de perfil" hidden></div>
+      <div class="profile-identity"><h3 id="profileName">Cliente</h3><p id="profileEmail"></p><span class="profile-detail">Conta do Chama Delivery</span></div>
+    </div>
+    <div class="profile-photo-actions"><label class="profile-upload-button" for="profilePhotoInput">📷 Escolher foto<input id="profilePhotoInput" type="file" accept="image/png,image/jpeg" hidden></label><button id="profileRemovePhoto" class="profile-text-button" type="button" hidden>Remover foto</button></div>
+    <p class="profile-help">PNG ou JPG de até 2 MB. A imagem fica vinculada somente à sua conta.</p>
+    <p id="profilePhotoError" class="form-error" role="alert"></p>
+    <div class="profile-shortcuts"><button id="profileOrders" type="button">☷ Meus pedidos <span>→</span></button><button id="profileAddresses" type="button">⌖ Meus endereços <span>→</span></button></div>
+    <details class="profile-details"><summary>⚙ Configurações da conta</summary>
+      <form id="profileNameForm" class="profile-settings-form"><label>Seu nome<input id="profileNameInput" required minlength="2" maxlength="100" autocomplete="name"></label><label>E-mail cadastrado<input id="profileEmailReadonly" type="email" readonly></label><p class="profile-help">O e-mail não pode ser alterado nesta versão.</p><button id="profileNameSave" class="profile-action-button" type="submit">Salvar nome</button></form>
+      <div class="profile-theme-row"><span>Aparência do site</span><button id="profileThemeToggle" class="profile-action-button" type="button">Alterar tema claro/escuro</button></div>
+      <form id="profilePasswordForm" class="profile-settings-form"><h3>Alterar senha</h3><label>Senha atual<input type="password" id="profileOldPassword" autocomplete="current-password" required></label><label>Nova senha (mínimo 8 caracteres)<input type="password" id="profileNewPassword" autocomplete="new-password" minlength="8" maxlength="128" required></label><button id="profilePasswordSave" class="profile-action-button" type="submit">Atualizar senha</button></form>
+    </details>
+    <p id="profileError" class="form-error" role="alert"></p>
+    <button id="profileLogout" class="profile-logout" type="button">Sair da minha conta</button>
+  </section>
 
   <section id="addressModal" class="modal address-modal" role="dialog" aria-modal="true" aria-label="Endereço e frete" hidden>
     <div class="modal-head"><div><span class="section-kicker">ENTREGA LOCAL</span><h2>Endereço e frete</h2></div><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div>
@@ -133,6 +154,6 @@
   </section>
   <section id="ordersModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Meus pedidos" hidden><div class="modal-head"><h2>Meus pedidos</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div><div id="ordersContent"></div></section>
   <section id="ageModal" class="age-overlay" role="dialog" aria-modal="true" aria-label="Confirmação de idade para pedido" hidden><div class="age-card"><div class="modal-head"><div><span class="section-kicker">FINALIZAÇÃO DE PEDIDO</span><h2>Confirme sua idade</h2></div><button id="closeAge" class="close-btn" type="button" aria-label="Fechar">×</button></div><p>Informe sua data de nascimento para continuar. Clientes menores de 18 anos podem comprar somente produtos sem álcool.</p><form id="ageForm"><label for="ageBirthInput">Data de nascimento</label><input type="date" id="ageBirthInput" required autocomplete="bday"><p id="ageError" class="form-error" role="alert"></p><button id="ageSubmit" class="primary-btn" type="submit">Salvar e continuar →</button></form><small>A data informada será validada. Para bebidas alcoólicas, idade e identidade deverão ser verificadas na entrega.</small></div></section>
-  <script src="assets/app.js?v=0811" defer></script>
+  <script src="assets/app.js?v=092" defer></script>
 </body>
 </html>

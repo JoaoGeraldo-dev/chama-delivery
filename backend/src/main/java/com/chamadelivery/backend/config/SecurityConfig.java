@@ -21,7 +21,7 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
 
                         // Interface pública + catálogo de consulta. Escrita continua restrita ao ADMIN.
-                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/favicon.ico", "/error").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/media/produtos/**", "/favicon.ico", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/entrega/zonas", "/pagamentos/configuracao").permitAll()
                         // A autenticação do provedor é validada no controlador via token secreto.
                         .requestMatchers(HttpMethod.POST, "/webhooks/asaas").permitAll()
@@ -63,7 +63,7 @@ public class SecurityConfig {
                         ).hasRole("ADMIN")
 
                         // O painel pode ser aberto como página, mas a API de administração exige ADMIN.
-                        .requestMatchers(HttpMethod.GET, "/admin.html", "/assets/admin.js", "/assets/admin.css").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/admin.html", "/admin-pedidos.html", "/admin-produtos.html", "/admin-motoboys.html", "/admin-frete.html").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         // Motoboy só acessa suas próprias entregas via JWT; não existe cadastro público.
                         .requestMatchers(HttpMethod.GET, "/motoboy.html", "/assets/motoboy.js", "/assets/motoboy.css").permitAll()

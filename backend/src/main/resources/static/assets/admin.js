@@ -8,6 +8,9 @@
   let zonesCache = [];
   let motoboys = [];
   let ordersCache = [];
+  let productsCache = [];
+  let categoriesCache = [];
+  const module = document.body.dataset.module || 'pedidos';
   const key = 'chama.admin.auth.v1';
   try { token = sessionStorage.getItem(key)||''; } catch {}
   const say = m => { $('notice').textContent = m; };
@@ -50,7 +53,16 @@
   }
   async function refresh(){
     try{
-      const list=await api('/admin/pedidos');$('dashboard').hidden=false;$('loginBox').hidden=true;await loadMotoboys();showOrders(Array.isArray(list)?list:[]);say('');await loadZones();
+      // Every management page validates the JWT through its own protected ADMIN API.
+      // Verificação de ADMIN explícita em todas as páginas, inclusive quando
+      // uma API de módulo trata falhas sem propagar exceções.
+      const list=await api('/admin/pedidos');
+      if (module === 'pedidos') {
+        await loadMotoboys(); showOrders(Array.isArray(list)?list:[]);
+      } else if (module === 'produtos') await loadInventory();
+      else if (module === 'motoboys') await loadMotoboys();
+      else if (module === 'frete') await loadZones();
+      $('dashboard').hidden=false;$('loginBox').hidden=true;say('');
     }catch(e){if([401,403].includes(e.status))logout('Sua sessão não tem permissão de ADMIN. Entre novamente.');else say(`Não foi possível consultar pedidos: ${e.message}`);}
   }
   $('loginForm').addEventListener('submit', async e=>{
@@ -146,5 +158,123 @@
     $('zoneForm').scrollIntoView({behavior:'smooth',block:'center'});
   });
   $('cancelEditZone').addEventListener('click',resetZoneForm);
+
+  // V09 — painel do catálogo (o backend mantém autorização ADMIN em todos os endpoints).
+  const productMessage = text => { $('productNotice').textContent=text; };
+  function previewProductImage(url){
+    const img=$('productPreview'), msg=$('productPhotoStatus');
+    const accepted=typeof url==='string' && (/^\/media\/produtos\/[a-f0-9-]{36}\.(png|jpg)$/i.test(url) || /^assets\/img\/[a-z0-9-]+\.svg$/i.test(url) || /^https:\/\/[a-z0-9./_?&=%+:#-]+$/i.test(url));
+    img.hidden=!accepted;img.removeAttribute('src');
+    if(accepted){img.src=url;msg.textContent='Imagem vinculada ao produto.';}
+    else msg.textContent='Se não houver foto, a loja exibirá uma ilustração.';
+  }
+  function resetProductForm(){
+    $('productForm').reset();$('productForm').dataset.editId='';
+    $('productFormTitle').textContent='Cadastrar novo produto';
+    $('productSave').textContent='Cadastrar produto';
+    $('initialStockWrap').hidden=false;$('productStock').required=true;
+    $('productCancelEdit').hidden=true;$('productEnabled').checked=true;
+    $('productImage').value='';$('productPhoto').value='';previewProductImage('');
+    $('productEditor').open=true;
+  }
+  function renderInventory(){
+    const list=productsCache.filter(p=>($('productShowInactive').checked || p.ativo!==false) &&
+      `${p.nome||''} ${p.categoria?.nome||''}`.toLocaleLowerCase('pt-BR').includes($('productSearch').value.trim().toLocaleLowerCase('pt-BR')));
+    $('productTotal').textContent=productsCache.length;
+    $('productActive').textContent=productsCache.filter(p=>p.ativo!==false).length;
+    $('productOut').textContent=productsCache.filter(p=>Number(p.estoque)===0).length;
+    $('productList').innerHTML=list.length?list.map(p=>{
+      const img=typeof p.imagemUrl==='string' && (/^\/media\/produtos\/[a-f0-9-]{36}\.(png|jpg)$/i.test(p.imagemUrl)|| /^assets\/img\/[a-z0-9-]+\.svg$/i.test(p.imagemUrl)|| /^https:\/\/[a-z0-9./_?&=%+:#-]+$/i.test(p.imagemUrl)) ? `<img src="${safe(p.imagemUrl)}" alt="" loading="lazy">` : '<span aria-hidden="true">◈</span>';
+      const disabled=p.ativo===false;
+      return `<article class="inventory-card ${disabled?'inactive':''}"><div class="inventory-thumb">${img}</div>
+        <div class="inventory-meta"><strong>${safe(p.nome)}</strong><span class="inventory-tag">${disabled?'Inativo':p.alcoolico===false?'Sem álcool':'18+'}</span>
+        <p>${safe(p.categoria?.nome||'Sem categoria')} · Estoque: <strong>${safe(p.estoque)}</strong></p><div class="inventory-price">${money(p.preco)}</div></div>
+        <div class="inventory-manage"><button type="button" class="secondary" data-product-edit="${safe(p.id)}">Editar</button>
+          <label>Qtd. <input aria-label="Quantidade a ajustar: ${safe(p.nome)}" type="number" data-product-quantity="${safe(p.id)}" min="1" step="1" value="1"></label>
+          <button type="button" class="secondary" data-product-stock="${safe(p.id)}" data-sign="-1" aria-label="Diminuir estoque">−</button>
+          <button type="button" data-product-stock="${safe(p.id)}" data-sign="1" aria-label="Aumentar estoque">+</button></div></article>`;
+    }).join(''):'<p class="empty">Nenhum produto nessa pesquisa.</p>';
+  }
+  async function loadInventory(){
+    try{
+      const [products,categories]=await Promise.all([api('/admin/produtos'),api('/categorias')]);
+      productsCache=Array.isArray(products)?products:[];
+      categoriesCache=Array.isArray(categories)?categories:[];
+      const current=$('productCategory').value;
+      $('productCategory').innerHTML='<option value="">Selecione a categoria</option>'+categoriesCache.map(c=>`<option value="${safe(c.id)}">${safe(c.nome)}</option>`).join('');
+      if(categoriesCache.some(c=>String(c.id)===current))$('productCategory').value=current;
+      renderInventory();productMessage('');
+    }catch(error){productMessage(`Erro ao carregar produtos: ${error.message}`);}
+  }
+  $('refreshProducts').addEventListener('click',loadInventory);
+  $('productShowInactive').addEventListener('change',renderInventory);
+  $('productSearch').addEventListener('input',renderInventory);
+  $('productImage').addEventListener('change',()=>previewProductImage($('productImage').value.trim()));
+  $('productCancelEdit').addEventListener('click',resetProductForm);
+  $('productPhoto').addEventListener('change',async()=>{
+    const file=$('productPhoto').files?.[0];if(!file)return;
+    if(file.size>3*1024*1024 || !['image/jpeg','image/png'].includes(file.type)){
+      productMessage('Escolha JPG ou PNG com até 3 MB.');$('productPhoto').value='';return;
+    }
+    const body=new FormData();body.append('arquivo',file);
+    $('productPhoto').disabled=true;productMessage('Enviando foto...');
+    try{
+      const response=await fetch('/admin/produtos/imagem',{method:'POST',headers:{Authorization:`Bearer ${token}`},body});
+      let data={};try{data=await response.json();}catch{}
+      if(!response.ok || !data.imagemUrl)throw new Error(data.detail||data.message||`HTTP ${response.status}`);
+      $('productImage').value=data.imagemUrl;previewProductImage(data.imagemUrl);
+      productMessage('Foto enviada! Agora clique em Salvar produto para vincular ao cadastro.');
+    }catch(err){productMessage('Falha no envio da foto: '+err.message);}
+    finally{$('productPhoto').disabled=false;}
+  });
+  $('productForm').addEventListener('submit',async e=>{
+    e.preventDefault();
+    const id=$('productForm').dataset.editId;
+    const payload={nome:$('productName').value.trim(),descricao:$('productDescription').value.trim(),preco:Number($('productPrice').value),categoriaId:Number($('productCategory').value),alcoolico:$('productAlcohol').value==='true',ativo:$('productEnabled').checked,imagemUrl:$('productImage').value.trim()||null};
+    if(!id) payload.estoque=Number($('productStock').value);
+    if(!payload.nome||!payload.categoriaId||!Number.isFinite(payload.preco)||payload.preco<0||(!id&&(!Number.isInteger(payload.estoque)||payload.estoque<0))){productMessage('Revise os campos obrigatórios.');return;}
+    $('productSave').disabled=true;
+    try{
+      await api(id?`/admin/produtos/${id}`:'/admin/produtos',{method:id?'PUT':'POST',body:JSON.stringify(payload)});
+      resetProductForm();await loadInventory();productMessage(id?'Produto atualizado!':'Produto cadastrado!');
+    }catch(err){productMessage(`Não foi possível salvar o produto: ${err.message}`);}
+    finally{$('productSave').disabled=false;}
+  });
+  $('productList').addEventListener('click',async e=>{
+    const edit=e.target.closest('[data-product-edit]');
+    if(edit){
+      const p=productsCache.find(p=>String(p.id)===edit.dataset.productEdit);if(!p)return;
+      $('productForm').dataset.editId=p.id;
+      $('productName').value=p.nome||'';$('productDescription').value=p.descricao||'';
+      $('productPrice').value=Number(p.preco).toFixed(2);$('productCategory').value=String(p.categoria?.id||'');
+      $('productAlcohol').value=p.alcoolico===false?'false':'true';$('productEnabled').checked=p.ativo!==false;
+      $('productImage').value=p.imagemUrl||'';previewProductImage(p.imagemUrl||'');
+      $('initialStockWrap').hidden=true;$('productStock').required=false;
+      $('productFormTitle').textContent=`Editando produto #${p.id}`;
+      $('productSave').textContent='Salvar alterações';$('productCancelEdit').hidden=false;
+      $('productEditor').open=true;$('productEditor').scrollIntoView({behavior:'smooth',block:'start'});
+      productMessage('Ao editar, o estoque não muda. Use os botões + e − na lista para ajustar quantidades.');return;
+    }
+    const stock=e.target.closest('[data-product-stock]');if(!stock)return;
+    const id=stock.dataset.productStock, p=productsCache.find(p=>String(p.id)===id);
+    const field=$('productList').querySelector(`input[data-product-quantity="${id}"]`);
+    const quantity=Number(field?.value), signed=quantity*Number(stock.dataset.sign);
+    if(!Number.isSafeInteger(quantity)||quantity<=0){productMessage('Informe uma quantidade inteira maior que zero.');return;}
+    if(signed<0 && !confirm(`Remover ${quantity} unidade(s) do estoque de ${p?.nome||'produto'}?`))return;
+    stock.disabled=true;
+    try{
+      await api(`/admin/produtos/${id}/estoque`,{method:'PATCH',body:JSON.stringify({variacao:signed})});
+      await loadInventory();productMessage('Estoque atualizado com segurança.');
+    }catch(err){productMessage(`Falha no ajuste de estoque: ${err.message}`);stock.disabled=false;}
+  });
+  $('categoryForm').addEventListener('submit',async e=>{
+    e.preventDefault();const name=$('categoryName').value.trim();if(!name)return;
+    $('categorySave').disabled=true;
+    try{const created=await api('/categorias',{method:'POST',body:JSON.stringify({nome:name})});
+      $('categoryForm').reset();await loadInventory();$('productCategory').value=String(created.id);productMessage('Categoria cadastrada.');}
+    catch(err){productMessage('Não foi possível criar a categoria: '+err.message);}
+    finally{$('categorySave').disabled=false;}
+  });
+
   if(token)refresh();
 })();

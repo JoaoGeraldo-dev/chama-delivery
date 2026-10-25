@@ -1,5 +1,6 @@
 package com.chamadelivery.backend.service;
 
+import com.chamadelivery.backend.dto.PerfilResponseDTO;
 import com.chamadelivery.backend.dto.LoginRequestDTO;
 import com.chamadelivery.backend.dto.LoginResponseDTO;
 import com.chamadelivery.backend.dto.UsuarioRequestDTO;
@@ -26,6 +27,39 @@ public class UsuarioService {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+    }
+
+    @Transactional(readOnly = true)
+    public PerfilResponseDTO obterPerfil(String email, FotoPerfilService fotos) {
+        Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado"));
+        return new PerfilResponseDTO(usuario.getId(), usuario.getNome(), usuario.getEmail(),
+                usuario.getRole(), fotos.existe(usuario.getId()));
+    }
+
+    @Transactional
+    public PerfilResponseDTO atualizarNome(String email, String nome, FotoPerfilService fotos) {
+        String novoNome = nome == null ? "" : nome.trim().replaceAll("\\s+", " ");
+        if (novoNome.length() < 2 || novoNome.length() > 100)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nome deve ter de 2 a 100 caracteres");
+        Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado"));
+        usuario.setNome(novoNome);
+        usuarioRepository.save(usuario);
+        return new PerfilResponseDTO(usuario.getId(), usuario.getNome(), usuario.getEmail(),
+                usuario.getRole(), fotos.existe(usuario.getId()));
+    }
+
+    @Transactional
+    public void alterarSenha(String email, String atual, String nova) {
+        if (atual == null || nova == null || nova.length() < 8 || nova.length() > 128 || atual.equals(nova))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nova senha deve ter 8 a 128 caracteres e ser diferente da atual");
+        Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado"));
+        if (!passwordEncoder.matches(atual, usuario.getSenha()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Senha atual incorreta");
+        usuario.setSenha(passwordEncoder.encode(nova));
+        usuarioRepository.save(usuario);
     }
 
     public static boolean maiorDeIdade(LocalDate nascimento) {
