@@ -1,0 +1,12 @@
+target/
+.git/
+.idea/
+*.iml
+*.log
+.env
+.env.*
+**/.env
+**/.env.*
+application.properties
+application-local.properties
+src/test/
