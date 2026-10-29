@@ -34,4 +34,9 @@ public class Usuario {
     @Column(nullable = false)
     private Role role;
 
+    // V09.4: ao trocar a senha esta versao muda e invalida todos os JWTs anteriores.
+    // Nullable para migrar automaticamente os usuarios existentes sem perder dados.
+    @Column(name = "sessao_versao", length = 36)
+    private String sessaoVersao;
+
 }
