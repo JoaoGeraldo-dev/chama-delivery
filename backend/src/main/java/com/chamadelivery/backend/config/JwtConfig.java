@@ -12,10 +12,6 @@ import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 
 import java.nio.charset.StandardCharsets;
-import com.chamadelivery.backend.repository.UsuarioRepository;
-import org.springframework.security.oauth2.core.OAuth2Error;
-import org.springframework.security.oauth2.core.OAuth2TokenValidatorResult;
-import org.springframework.security.oauth2.jwt.JwtValidators;
 
 @Configuration
 public class JwtConfig {
@@ -39,23 +35,9 @@ public class JwtConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(SecretKey secretKey, UsuarioRepository usuarios) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(secretKey).build();
-        decoder.setJwtValidator(JwtValidators.createDefaultWithValidators(jwt -> {
-            String email = jwt.getSubject();
-            String versao = jwt.getClaimAsString("versaoSessao");
-            String role = jwt.getClaimAsString("role");
-            if (email != null && versao != null && role != null) {
-                var usuario = usuarios.findByEmail(email);
-                if (usuario.isPresent() && versao.equals(usuario.get().getSessaoVersao())
-                        && role.equals(usuario.get().getRole().name())) {
-                    return OAuth2TokenValidatorResult.success();
-                }
-            }
-            // Versao antiga, token de conta excluida ou troca de senha: HTTP 401.
-            return OAuth2TokenValidatorResult.failure(new OAuth2Error(
-                    "invalid_token", "Sessao revogada. Entre novamente.", null));
-        }));
-        return decoder;
+    public JwtDecoder jwtDecoder(SecretKey secretKey) {
+        return NimbusJwtDecoder
+                .withSecretKey(secretKey)
+                .build();
     }
 }

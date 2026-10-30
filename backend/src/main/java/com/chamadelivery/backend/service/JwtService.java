@@ -26,7 +26,6 @@ public class JwtService {
                 .claim("id", usuario.getId())
                 .claim("nome", usuario.getNome())
                 .claim("role", usuario.getRole().name())
-                .claim("versaoSessao", usuario.getSessaoVersao())
                 .issuedAt(agora)
                 .expiresAt(agora.plus(2, ChronoUnit.HOURS))
                 .build();

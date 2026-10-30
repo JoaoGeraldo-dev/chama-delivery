@@ -10,8 +10,6 @@ import com.chamadelivery.backend.model.Usuario;
 import com.chamadelivery.backend.repository.UsuarioRepository;
 import org.springframework.http.HttpStatus;
 import java.time.LocalDate;
-import java.nio.charset.StandardCharsets;
-import java.util.UUID;
 import java.util.Map;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -54,25 +52,13 @@ public class UsuarioService {
 
     @Transactional
     public void alterarSenha(String email, String atual, String nova) {
-        if (atual == null || nova == null || atual.equals(nova) || nova.isBlank())
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe uma nova senha diferente da atual");
-        // Bloqueio pessimista evita duas trocas simultaneas sobrescrevendo a revogacao.
-        Usuario usuario = usuarioRepository.findByEmailForUpdate(email).orElseThrow(() ->
+        if (atual == null || nova == null || nova.length() < 8 || nova.length() > 128 || atual.equals(nova))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nova senha deve ter 8 a 128 caracteres e ser diferente da atual");
+        Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado"));
         if (!passwordEncoder.matches(atual, usuario.getSenha()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Senha atual incorreta");
-        int minimo = usuario.getRole() == Role.ADMIN ? 12 : 8;
-        if (nova.length() < minimo || nova.getBytes(StandardCharsets.UTF_8).length > 72
-                || (usuario.getRole() == Role.ADMIN &&
-                        (!nova.matches("(?s).*[\\p{L}].*") || !nova.matches("(?s).*\\d.*")))) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    usuario.getRole() == Role.ADMIN
-                            ? "Senha ADMIN: minimo 12 caracteres, letras e numeros (ate 72 bytes)"
-                            : "Nova senha: de 8 caracteres ate 72 bytes");
-        }
         usuario.setSenha(passwordEncoder.encode(nova));
-        // Nenhum token emitido antes desta rotacao voltara a ser aceito.
-        usuario.setSessaoVersao(UUID.randomUUID().toString());
         usuarioRepository.save(usuario);
     }
 
@@ -165,12 +151,9 @@ public class UsuarioService {
         );
     }
 
-        @Transactional
-        public LoginResponseDTO login(LoginRequestDTO dto){
-        if (dto == null || dto.getEmail() == null || dto.getSenha() == null) {
-            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email ou senha invalidos");
-        }
-        Usuario usuario = usuarioRepository.findByEmailForUpdate(dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT))
+    public LoginResponseDTO login(LoginRequestDTO dto){
+
+        Usuario usuario = usuarioRepository.findByEmail(dto.getEmail())
                 .orElseThrow(() ->
                         new ResponseStatusException(
                                 HttpStatus.UNAUTHORIZED,
@@ -189,11 +172,6 @@ public class UsuarioService {
                     HttpStatus.UNAUTHORIZED,
                     "Email ou senha invalidos"
             );
-        }
-        // Usuários migrados da V09.3 ainda nao possuem versao de sessao.
-        if (usuario.getSessaoVersao() == null || usuario.getSessaoVersao().isBlank()) {
-            usuario.setSessaoVersao(UUID.randomUUID().toString());
-            usuarioRepository.saveAndFlush(usuario);
         }
         String token = jwtService.gerarToken(usuario);
 
