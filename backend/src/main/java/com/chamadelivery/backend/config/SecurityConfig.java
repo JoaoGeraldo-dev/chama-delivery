@@ -31,7 +31,9 @@ public class SecurityConfig {
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/usuarios",
-                                "/usuarios/login"
+                                "/usuarios/login",
+                                "/usuarios/recuperacao/solicitar",
+                                "/usuarios/recuperacao/redefinir"
                         ).permitAll()
 
                         // Somente ADMIN pode criar
@@ -63,7 +65,7 @@ public class SecurityConfig {
                         ).hasRole("ADMIN")
 
                         // O painel pode ser aberto como página, mas a API de administração exige ADMIN.
-                        .requestMatchers(HttpMethod.GET, "/admin.html", "/admin-pedidos.html", "/admin-produtos.html", "/admin-motoboys.html", "/admin-frete.html").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/admin.html", "/admin-pedidos.html", "/admin-produtos.html", "/admin-motoboys.html", "/admin-frete.html", "/admin-conta.html", "/recuperar-senha.html").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         // Motoboy só acessa suas próprias entregas via JWT; não existe cadastro público.
                         .requestMatchers(HttpMethod.GET, "/motoboy.html", "/assets/motoboy.js", "/assets/motoboy.css").permitAll()

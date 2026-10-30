@@ -33,3 +33,23 @@ html[data-theme="light"] .admin-hero .admin-kicker,html[data-theme="light"] .adm
 html[data-theme="light"] .admin-card-body small,html[data-theme="light"] .admin-metric small{color:#5c6269}
 @media(max-width:850px){.admin-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:650px){.admin-card-grid{grid-template-columns:1fr}.admin-card{min-height:122px;padding:18px}.admin-hero{padding:23px 19px;align-items:flex-start;flex-direction:column}.admin-section-head{flex-direction:column;align-items:flex-start}.admin-nav{padding:9px 12px;gap:3px;overflow:auto;flex-wrap:nowrap}.admin-nav a{flex:0 0 auto;font-size:12px}.admin-nav-home{margin-right:0}.admin-summary{gap:8px}.admin-metric{padding:14px}.admin-metric strong{font-size:24px}}
+
+/* V09.4 - segurança ADMIN */
+.admin-recover-link{color:#ffb323;text-decoration:underline;text-underline-offset:3px}
+.account-hero{max-width:800px;margin:10px auto 24px}
+.account-layout{max-width:800px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.account-panel{background:#050505;border:1px solid #39301e;border-radius:16px;padding:25px}
+.account-panel h2{margin-top:0;font-size:20px}.account-panel p{line-height:1.6}
+.account-panel label{display:block;margin:14px 0 7px;color:#d4d4d4;font-size:13px}
+.account-panel input{margin:0}
+.account-panel button{margin-top:19px;width:100%}
+.account-profile-name{font-size:21px;font-weight:800;color:#ffbb37;overflow-wrap:anywhere}
+.account-profile-email{overflow-wrap:anywhere}
+.account-msg{min-height:28px;margin-top:15px;font-size:13px}
+.account-msg.error{color:#ff8b7a}.account-msg.success{color:#86e0a6}
+.account-warning{font-size:12px;color:#bdbdbd;line-height:1.65}
+html[data-theme="light"] .account-panel{background:#fff;border-color:#dedede}
+html[data-theme="light"] .account-panel label{color:#333}
+html[data-theme="light"] .account-profile-name{color:#a35b00}
+html[data-theme="light"] .account-warning{color:#555}
+@media(max-width:740px){.account-layout{grid-template-columns:1fr}.account-panel{padding:19px}}

@@ -54,11 +54,16 @@ public class UsuarioService {
     public void alterarSenha(String email, String atual, String nova) {
         if (atual == null || nova == null || nova.length() < 8 || nova.length() > 128 || atual.equals(nova))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Nova senha deve ter 8 a 128 caracteres e ser diferente da atual");
-        Usuario usuario = usuarioRepository.findByEmail(email).orElseThrow(() ->
+        Usuario usuario = usuarioRepository.findByEmailForUpdate(email).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuário não encontrado"));
+        if (usuario.getRole() == Role.ADMIN && (nova.length() < 12 || !nova.matches("(?s).*\\p{L}.*") || !nova.matches("(?s).*\\d.*")))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Senha ADMIN precisa de 12 caracteres, letras e números");
         if (!passwordEncoder.matches(atual, usuario.getSenha()))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Senha atual incorreta");
         usuario.setSenha(passwordEncoder.encode(nova));
+        usuario.setSessaoVersao(java.util.UUID.randomUUID().toString());
+        usuario.setRecuperacaoTokenHash(null);
+        usuario.setRecuperacaoExpiraEm(null);
         usuarioRepository.save(usuario);
     }
 
@@ -118,6 +123,7 @@ public class UsuarioService {
             usuario.setSenha(passwordEncoder.encode(dto.getSenha()));
             usuario.setDataNascimento(dto.getDataNascimento());
             usuario.setRole(Role.CLIENTE);
+            usuario.setSessaoVersao(java.util.UUID.randomUUID().toString());
 
             Usuario usuarioSalvo = usuarioRepository.save(usuario);
 
@@ -151,6 +157,7 @@ public class UsuarioService {
         );
     }
 
+    @Transactional
     public LoginResponseDTO login(LoginRequestDTO dto){
 
         Usuario usuario = usuarioRepository.findByEmail(dto.getEmail())
@@ -172,6 +179,12 @@ public class UsuarioService {
                     HttpStatus.UNAUTHORIZED,
                     "Email ou senha invalidos"
             );
+        }
+        // A V09.3 não emitia versão de sessão. Criar apenas na primeira autenticação
+        // preserva valores VARCHAR(36) que já existam no banco da Aiven.
+        if (usuario.getSessaoVersao() == null || usuario.getSessaoVersao().isBlank()) {
+            usuario.setSessaoVersao(java.util.UUID.randomUUID().toString());
+            usuarioRepository.saveAndFlush(usuario);
         }
         String token = jwtService.gerarToken(usuario);
 

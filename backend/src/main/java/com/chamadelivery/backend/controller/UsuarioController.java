@@ -15,9 +15,11 @@ import java.util.Map;
 public class UsuarioController {
     private final UsuarioService usuarioService;
     private final FotoPerfilService fotos;
-    public UsuarioController(UsuarioService usuarioService, FotoPerfilService fotos) {
+    private final com.chamadelivery.backend.service.RecuperacaoSenhaService recuperacao;
+    public UsuarioController(UsuarioService usuarioService, FotoPerfilService fotos, com.chamadelivery.backend.service.RecuperacaoSenhaService recuperacao) {
         this.usuarioService = usuarioService;
         this.fotos = fotos;
+        this.recuperacao = recuperacao;
     }
 
     @GetMapping("/me")
@@ -77,6 +79,18 @@ public class UsuarioController {
         return usuarioService.confirmarMaioridade(auth.getName(),
                 dto == null ? null : dto.getDataNascimento());
     }
+    @PostMapping("/recuperacao/solicitar")
+    public ResponseEntity<Void> solicitarRecuperacao(@RequestBody SolicitarRecuperacaoDTO dto) {
+        recuperacao.solicitar(dto == null ? null : dto.email());
+        return ResponseEntity.accepted().build();
+    }
+
+    @PostMapping("/recuperacao/redefinir")
+    public ResponseEntity<Void> redefinirSenha(@RequestBody RedefinirSenhaDTO dto) {
+        recuperacao.redefinir(dto == null ? null : dto.token(), dto == null ? null : dto.novaSenha());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/login")
     public LoginResponseDTO login(@RequestBody LoginRequestDTO dto) { return usuarioService.login(dto); }
 }

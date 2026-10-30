@@ -451,7 +451,7 @@
       const res=await fetch('/usuarios/me/senha',{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify({senhaAtual:$('profileOldPassword').value,novaSenha:$('profileNewPassword').value})});
       if (state.auth?.token !== token) return;
       if (!res.ok) throw new Error(res.status===400?'Confira a senha atual e os requisitos da nova senha.':`HTTP ${res.status}`);
-      // Força novo login na UI após a troca; tokens antigos só expiram no servidor conforme política JWT.
+      // V09.4: servidor revoga tokens antigos imediatamente ao trocar a senha.
       sairDaConta();toast('Senha alterada! Entre novamente com a senha nova.');openAuth();
     } catch(e){if (state.auth?.token===token) $('profileError').textContent='Não foi possível alterar a senha: '+e.message;}
     finally{btn.disabled=false;}

@@ -16,6 +16,10 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     @Query("select u from Usuario u where u.email=:email")
     Optional<Usuario> findByEmailForUpdate(@Param("email") String email);
 
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from Usuario u where u.recuperacaoTokenHash = :hash")
+    Optional<Usuario> findByRecuperacaoTokenHashForUpdate(@Param("hash") String hash);
+
     boolean existsByEmail(String email);
     List<Usuario> findByRoleOrderByNomeAsc(Role role);
 }
