@@ -5,6 +5,8 @@ import com.chamadelivery.backend.repository.*;
 import tools.jackson.databind.json.JsonMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
@@ -45,8 +47,14 @@ class MercadoPagoPaymentVerificationTest {
         assertEquals(StatusPagamento.AGUARDANDO_MP,pedido.getStatusPagamento());
     }
     @Test void naoAprovaReferenciaDiferente() throws Exception {
-        confirmar("approved","42.90","CHAMA-MP-8");
+        // O pagamento aponta para pedido 8, que NÃO existe no repositório simulado.
+        // O backend deve responder 503 (para reprocessamento do webhook),
+        // sem creditar indevidamente o pedido 7.
+        ResponseStatusException excecao = assertThrows(ResponseStatusException.class,
+                () -> confirmar("approved","42.90","CHAMA-MP-8"));
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, excecao.getStatusCode());
         assertEquals(StatusPagamento.AGUARDANDO_MP,pedido.getStatusPagamento());
+        verify(repo).findByIdForUpdate(8L);
     }
     @Test void cancelamentoTardioExigeReembolso() throws Exception {
         pedido.setStatus(PedidoStatus.CANCELADO);
