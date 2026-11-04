@@ -26,7 +26,39 @@
       $('profileName').textContent=perfil.nome;
       $('profileEmail').textContent=perfil.email;
       $('accountBox').hidden=false;$('loginBox').hidden=true;
+      await carregarAdministradores(perfil.email);
     }catch(e){if(token===current)logout(e.message);}
+  }
+  async function carregarAdministradores(email) {
+    const lista=$('adminAccounts'),status=$('adminAccountsStatus');
+    status.textContent='';
+    try{
+      const contas=await api('/admin/contas');
+      lista.replaceChildren();
+      for(const conta of contas){
+        const linha=document.createElement('div');linha.className='admin-account-row';
+        const info=document.createElement('div');
+        const nome=document.createElement('strong');nome.textContent=conta.nome;
+        const emailEl=document.createElement('small');emailEl.textContent=conta.email;
+        info.append(nome,emailEl);linha.append(info);
+        if(conta.email!==email){
+          const button=document.createElement('button');button.type='button';button.className='secondary';
+          button.textContent='Retirar ADMIN';
+          button.addEventListener('click',async()=>{
+            if(!confirm(`Retirar acesso ADMIN de ${conta.email}? A conta continuará existindo como CLIENTE, mas será desconectada do painel.`))return;
+            button.disabled=true;
+            try{await api(`/admin/contas/${conta.id}/revogar`,{method:'PATCH'});
+              await carregarAdministradores(email);
+              status.className='account-msg success';status.textContent='Permissão removida. Sessões antigas invalidadas.';}
+            catch(e){status.className='account-msg error';status.textContent=e.message;button.disabled=false;}
+          });
+          linha.append(button);
+        }else{
+          const atual=document.createElement('span');atual.className='admin-account-self';atual.textContent='Sua conta';linha.append(atual);
+        }
+        lista.append(linha);
+      }
+    }catch(e){lista.textContent='Não foi possível listar administradores: '+e.message;}
   }
   $('loginForm').addEventListener('submit',async event=>{
     event.preventDefault();const button=$('loginForm').querySelector('button');button.disabled=true;

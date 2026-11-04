@@ -67,6 +67,9 @@ public class PedidoService {
         Optional<Pedido> existente = pedidos.findByUsuarioIdAndCheckoutToken(comprador.getId(), token);
         if (existente.isPresent()) return resposta(existente.get());
         // Um Pix só poderá ser solicitado quando o provedor estiver conectado no Sandbox.
+        if (body.formaPagamento() == FormaPagamento.MERCADO_PAGO)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Use /pedidos/checkout-mercadopago para pagamento online");
         if (body.formaPagamento() == FormaPagamento.PIX && !asaas.habilitado())
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                 "Pix Sandbox não configurado. Escolha dinheiro ou cartão na entrega.");
@@ -92,7 +95,8 @@ public class PedidoService {
     public PedidoResponseDTO marcarPagoNaEntrega(Long id) {
         Pedido pedido = pedidos.findByIdForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado"));
-        if (pedido.getFormaPagamento() == null || pedido.getFormaPagamento() == FormaPagamento.PIX)
+        if (pedido.getFormaPagamento() == null || pedido.getFormaPagamento() == FormaPagamento.PIX ||
+            pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Pagamento não pode ser confirmado manualmente neste pedido");
         if (pedido.getStatus() == PedidoStatus.CANCELADO)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Pedido cancelado");
@@ -107,6 +111,11 @@ public class PedidoService {
 
     private PedidoResponseDTO criarInterno(String email, PedidoRequestDTO dto, Long enderecoId) {
         Usuario usuario = usuarioPorEmail(email);
+        // Segurança em profundidade: a loja é exclusiva de CLIENTE, inclusive na API.
+        // O painel ADMIN e os motoboys não podem contornar as regras pelo Postman.
+        if (usuario.getRole() != Role.CLIENTE)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "Somente clientes podem criar pedidos");
         if (dto == null || dto.getItens() == null || dto.getItens().isEmpty())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido precisa de itens");
         // Consolidar produtos repetidos antes de descontar estoque; ordenar locks evita deadlocks simples.
@@ -191,7 +200,8 @@ public class PedidoService {
                 produto.setEstoque(Math.addExact(produto.getEstoque(), e.getValue()));
             }
         } else {
-            if (pedido.getFormaPagamento() == FormaPagamento.PIX &&
+            if ((pedido.getFormaPagamento() == FormaPagamento.PIX ||
+                 pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO) &&
                 pedido.getStatusPagamento() != StatusPagamento.PAGO)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Aguarde a confirmação do Pix");
             // Quem confirma a chegada é somente o entregador atribuído, após a checagem necessária.

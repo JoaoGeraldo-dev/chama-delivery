@@ -6,14 +6,25 @@ import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 import java.util.Map;
+import org.springframework.beans.factory.annotation.Value;
 
 @RestController
 public class PixController {
     private final PixPagamentoService pix;
-    public PixController(PixPagamentoService pix) {this.pix=pix;}
+    private final com.chamadelivery.backend.service.MercadoPagoService mp;
+    private final boolean checkoutHabilitado;
+    public PixController(PixPagamentoService pix,
+                         com.chamadelivery.backend.service.MercadoPagoService mp,
+                         @Value("${chama.checkout.enabled:true}") boolean checkoutHabilitado) {
+        this.mp=mp;
+        this.pix=pix;
+        this.checkoutHabilitado=checkoutHabilitado;
+    }
     @GetMapping("/pagamentos/configuracao")
     public Map<String,Boolean> configuracao() {
-        return Map.of("pixSandboxHabilitado",pix.sandboxHabilitado());
+        return Map.of("pixSandboxHabilitado",pix.sandboxHabilitado(),
+                "checkoutHabilitado",checkoutHabilitado,
+                "mercadoPagoHabilitado",mp.disponivel());
     }
     @PostMapping("/pedidos/{id}/pix")
     public PixResponseDTO iniciar(@PathVariable Long id, @Valid @RequestBody PixRequestDTO body,

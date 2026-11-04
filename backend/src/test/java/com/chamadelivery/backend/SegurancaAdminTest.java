@@ -6,6 +6,7 @@ import com.chamadelivery.backend.model.Usuario;
 import com.chamadelivery.backend.repository.UsuarioRepository;
 import com.chamadelivery.backend.service.JwtService;
 import com.chamadelivery.backend.service.UsuarioService;
+import com.chamadelivery.backend.service.TentativasLoginService;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.oauth2.jwt.BadJwtException;
@@ -39,7 +40,7 @@ class SegurancaAdminTest {
         BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(4);
         Usuario admin = admin(passwords);
         when(repo.findByEmailForUpdate(admin.getEmail())).thenReturn(Optional.of(admin));
-        UsuarioService service = new UsuarioService(repo, passwords, mock(JwtService.class));
+        UsuarioService service = new UsuarioService(repo, passwords, mock(JwtService.class), new TentativasLoginService());
 
         service.alterarSenha(admin.getEmail(), "SenhaAntiga123", "NovaSenhaMaisSegura456");
 
@@ -54,7 +55,7 @@ class SegurancaAdminTest {
         BCryptPasswordEncoder passwords = new BCryptPasswordEncoder(4);
         Usuario admin = admin(passwords);
         when(repo.findByEmailForUpdate(admin.getEmail())).thenReturn(Optional.of(admin));
-        UsuarioService service = new UsuarioService(repo, passwords, mock(JwtService.class));
+        UsuarioService service = new UsuarioService(repo, passwords, mock(JwtService.class), new TentativasLoginService());
 
         assertThrows(ResponseStatusException.class,
                 () -> service.alterarSenha(admin.getEmail(), "senhaErrada", "NovaSenhaMaisSegura456"));

@@ -5,6 +5,7 @@ import com.chamadelivery.backend.model.Categoria;
 import com.chamadelivery.backend.model.Produto;
 import com.chamadelivery.backend.repository.CategoriaRepository;
 import com.chamadelivery.backend.repository.ProdutoRepository;
+import com.chamadelivery.backend.repository.ItemPedidoRepository;
 import com.chamadelivery.backend.service.ProdutoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +20,7 @@ import static org.mockito.Mockito.*;
 /** V09: edição de preço/foto não deve repor estoque consumido por compras. */
 class ProdutoAdminTest {
     ProdutoRepository produtos;
+    ItemPedidoRepository itens;
     CategoriaRepository categorias;
     ProdutoService service;
     Produto produto;
@@ -27,7 +29,8 @@ class ProdutoAdminTest {
     @BeforeEach void configurar(){
         produtos=mock(ProdutoRepository.class);
         categorias=mock(CategoriaRepository.class);
-        service=new ProdutoService(produtos,categorias);
+        itens=mock(ItemPedidoRepository.class);
+        service=new ProdutoService(produtos,categorias,itens);
         Categoria categoria=new Categoria();categoria.setId(1L);categoria.setNome("Refrigerantes");
         produto=new Produto();produto.setId(4L);produto.setNome("Coca");produto.setCategoria(categoria);
         produto.setPreco(new BigDecimal("6.00"));produto.setEstoque(2);produto.setAtivo(true);

@@ -24,7 +24,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/assets/**", "/media/produtos/**", "/favicon.ico", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/entrega/zonas", "/pagamentos/configuracao").permitAll()
                         // A autenticação do provedor é validada no controlador via token secreto.
-                        .requestMatchers(HttpMethod.POST, "/webhooks/asaas").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/webhooks/asaas", "/webhooks/mercadopago").permitAll()
                         .requestMatchers(HttpMethod.GET, "/produtos", "/produtos/**", "/categorias", "/categorias/**").permitAll()
 
                         // Cadastro e login são públicos
@@ -70,6 +70,10 @@ public class SecurityConfig {
                         // Motoboy só acessa suas próprias entregas via JWT; não existe cadastro público.
                         .requestMatchers(HttpMethod.GET, "/motoboy.html", "/assets/motoboy.js", "/assets/motoboy.css").permitAll()
                         .requestMatchers("/entregador/**").hasRole("ENTREGADOR")
+                        // Compra é uma ação exclusiva de CLIENTE, inclusive via API direta.
+                        .requestMatchers(HttpMethod.POST,
+                                "/pedidos", "/pedidos/checkout", "/pedidos/checkout-teste",
+                                "/pedidos/checkout-mercadopago").hasRole("CLIENTE")
                         // Qualquer outra rota exige login
                         .anyRequest().authenticated()
                 )

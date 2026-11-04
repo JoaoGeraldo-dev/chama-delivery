@@ -137,12 +137,13 @@
     <fieldset class="payment-methods"><legend>Como deseja pagar?</legend>
       <label><input type="radio" name="formaPagamento" value="DINHEIRO" checked><span><strong>Dinheiro na entrega</strong><small>O pagamento é feito ao receber o pedido</small></span></label>
       <label><input type="radio" name="formaPagamento" value="CARTAO_ENTREGA"><span><strong>Cartão na entrega</strong><small>O motoboy levará a maquininha</small></span></label>
+      <label id="mpOption" class="payment-disabled"><input type="radio" name="formaPagamento" value="MERCADO_PAGO" disabled><span><strong>Mercado Pago — Pix ou cartão online</strong><small id="mpOptionHelp">Indisponível até configurar credenciais de teste</small></span></label>
       <label id="pixOption" class="payment-disabled"><input type="radio" name="formaPagamento" value="PIX" disabled><span><strong>Pix automático (Sandbox)</strong><small id="pixOptionHelp">Requer conta Asaas Sandbox e token seguro</small></span></label>
     </fieldset>
     <label id="pixCpfGroup" class="change-group" hidden>CPF do pagador (somente Sandbox)<input id="pixCpf" type="text" inputmode="numeric" autocomplete="off" placeholder="Somente dados de homologação" maxlength="14"><small>Enviado diretamente ao provedor de teste. Não é salvo no navegador ou no banco Chama.</small></label>
     <label id="changeGroup" class="change-group">Troco para (opcional) <input id="trocoPara" type="number" min="0" step="0.01" placeholder="Ex.: 50.00"><small>Informe o valor da nota que entregará ao motoboy.</small></label>
     <button id="confirmCheckout" class="primary-btn" type="button" disabled>Criar pedido com pagamento na entrega →</button>
-    <p class="small-print">Versão de desenvolvimento: dinheiro e cartão serão registrados como PENDENTE NA ENTREGA, sem cobrança online. Pix indisponível até validação real da integração. Ao confirmar, o estoque será descontado.</p>
+    <p class="small-print">Ambiente de homologação: pedidos reservam estoque. Pix e cartão online serão processados no site do Mercado Pago quando configurados. Só considere pago quando o pedido estiver marcado PAGO.</p>
   </section>
   <section id="pixModal" class="modal" role="dialog" aria-modal="true" aria-label="Pix Sandbox" hidden>
     <div class="modal-head"><h2>Pix · Ambiente de testes</h2><button class="close-btn" data-close aria-label="Fechar" type="button">×</button></div>
@@ -158,6 +159,6 @@
   </section>
   <section id="ordersModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Meus pedidos" hidden><div class="modal-head"><h2>Meus pedidos</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div><div id="ordersContent"></div></section>
   <section id="ageModal" class="age-overlay" role="dialog" aria-modal="true" aria-label="Confirmação de idade para pedido" hidden><div class="age-card"><div class="modal-head"><div><span class="section-kicker">FINALIZAÇÃO DE PEDIDO</span><h2>Confirme sua idade</h2></div><button id="closeAge" class="close-btn" type="button" aria-label="Fechar">×</button></div><p>Informe sua data de nascimento para continuar. Clientes menores de 18 anos podem comprar somente produtos sem álcool.</p><form id="ageForm"><label for="ageBirthInput">Data de nascimento</label><input type="date" id="ageBirthInput" required autocomplete="bday"><p id="ageError" class="form-error" role="alert"></p><button id="ageSubmit" class="primary-btn" type="submit">Salvar e continuar →</button></form><small>A data informada será validada. Para bebidas alcoólicas, idade e identidade deverão ser verificadas na entrega.</small></div></section>
-  <script src="assets/app.js?v=093" defer></script>
+  <script src="assets/app.js?v=096" defer></script>
 </body>
 </html>

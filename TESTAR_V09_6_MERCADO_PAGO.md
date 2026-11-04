@@ -1,0 +1,22 @@
+# Checklist de homologação — Mercado Pago V09.6
+
+- [ ] Backup do banco Aiven testado; credenciais nunca no GitHub.
+- [ ] Código V09.6 compilou e testes Maven passaram no IntelliJ.
+- [ ] Checkout permanece DESLIGADO no Render enquanto prepara credenciais e webhook.
+- [ ] Conta teste vendedor e comprador distintas; link de checkout só aponta para Mercado Pago.
+- [ ] Preço/valor de frete calculados no backend e conferidos com a cobrança.
+- [ ] Compra Pix em sandbox: aguarda; `PAGO` só depois da consulta oficial.
+- [ ] Compra com cartão de teste: aprovado, pendente e rejeitado.
+- [ ] Retorno success/failure/pending nunca marca como pago por query string.
+- [ ] Botão Verificar pagamento: alteração baseada na API, não em dados do browser.
+- [ ] Repetir mesmo UUID de checkout: não duplica pedido nem altera estoque novamente.
+- [ ] Webhook simulado com assinatura válida; webhook falsificado rejeitado 401.
+- [ ] Reenviar webhook aprovado: não duplica registro nem data de pagamento.
+- [ ] Pedido MP pendente: ADMIN não avança status; motoboy não conclui.
+- [ ] Cancelar pedido pago: fica reembolso pendente; solicitação de reembolso real controlada.
+- [ ] Cancelar pedido não pago: estoque volta uma vez; pagamento tardio vira reembolso pendente.
+- [ ] Reconciliar ou contatar o cliente para pagamentos combinados/parciais (não suportados automaticamente nesta versão).
+- [ ] Testar subida/banco após reinício Render, Aiven e upload de fotos.
+- [ ] Montar política de expiração de pedidos pendentes + recuperação de estoque antes de lançamento.
+- [ ] Gestão de contestações, reembolsos, alertas, backups e legislação de bebidas validada.
+- [ ] Só ativar MP_PRODUCTION_ENABLED após testes controlados em produção e auditoria.

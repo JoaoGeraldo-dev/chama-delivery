@@ -81,6 +81,16 @@ public class Pedido {
     @Column(name="asaas_pagamento_id", length=100, unique=true)
     private String asaasPagamentoId;
 
+    // Identificadores públicos do provedor; tokens/chaves ficam SOMENTE nas variáveis de ambiente.
+    @Column(name="mp_preferencia_id", length=140, unique=true)
+    private String mpPreferenciaId;
+
+    @Column(name="mp_checkout_url", length=800)
+    private String mpCheckoutUrl;
+
+    @Column(name="mp_pagamento_id", length=100, unique=true)
+    private String mpPagamentoId;
+
     @OneToMany(mappedBy = "pedido", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<ItemPedido> itens;
 

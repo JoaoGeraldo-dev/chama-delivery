@@ -5,6 +5,7 @@ import com.chamadelivery.backend.model.Produto;
 import com.chamadelivery.backend.service.ProdutoService;
 import com.chamadelivery.backend.service.ImagemProdutoService;
 import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.List;
@@ -31,6 +32,18 @@ public class AdminProdutoController {
     @PutMapping("/{id}")
     public Produto editar(@PathVariable Long id, @RequestBody ProdutoRequestDTO dto) {
         return produtos.atualizarDetalhes(id, dto);
+    }
+
+    @PatchMapping("/{id}/desativar")
+    public Produto desativar(@PathVariable Long id) { return produtos.desativar(id); }
+
+    @PatchMapping("/{id}/ativar")
+    public Produto ativar(@PathVariable Long id) { return produtos.ativar(id); }
+
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> excluir(@PathVariable Long id) {
+        produtos.excluirSemHistorico(id);
+        return ResponseEntity.noContent().build();
     }
 
     @PatchMapping("/{id}/estoque")

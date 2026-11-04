@@ -21,8 +21,8 @@
     if(!res.ok){const error=new Error(data?.detail||data?.message||`Erro HTTP ${res.status}`);error.status=res.status;throw error;}
     return data;
   }
-  const paymentLabels={DINHEIRO:'Dinheiro na entrega',CARTAO_ENTREGA:'Cartão na entrega',PIX:'Pix'};
-  const paymentStatuses={PENDENTE_NA_ENTREGA:'A receber',AGUARDANDO_PIX:'Aguardando Pix',PAGO:'Pago',REEMBOLSO_PENDENTE:'Reembolso pendente',CANCELADO:'Cancelado'};
+  const paymentLabels={DINHEIRO:'Dinheiro na entrega',CARTAO_ENTREGA:'Cartão na entrega',PIX:'Pix',MERCADO_PAGO:'Mercado Pago'};
+  const paymentStatuses={PENDENTE_NA_ENTREGA:'A receber',AGUARDANDO_PIX:'Aguardando Pix',AGUARDANDO_MP:'Aguardando Mercado Pago',PAGO:'Pago',REEMBOLSO_PENDENTE:'Reembolso pendente',CANCELADO:'Cancelado'};
   const nextStatus = s=>({PENDENTE:'CONFIRMADO',CONFIRMADO:'EM_PREPARO',EM_PREPARO:'SAIU_PARA_ENTREGA',SAIU_PARA_ENTREGA:'ENTREGUE'})[s]||null;
   function showOrders(list){
     // CANCELADO permanece no MySQL para auditoria e devolução de estoque, mas sai da fila padrão.
@@ -37,18 +37,23 @@
       const next=nextStatus(p.status);
       // Confirmação final deve ocorrer na tela do entregador (com verificação de maioridade para álcool).
       const cancellable=!['CANCELADO','ENTREGUE'].includes(p.status);
-      const waitingPix = p.formaPagamento === 'PIX' && p.statusPagamento !== 'PAGO';
+      const waitingPix = ['PIX','MERCADO_PAGO'].includes(p.formaPagamento) && p.statusPagamento !== 'PAGO';
       const assignable=['CONFIRMADO','EM_PREPARO'].includes(p.status) && !!p.enderecoEntrega && !waitingPix;
       const selectOptions=motoboys.map(m=>`<option value="${safe(m.id)}" ${Number(p.entregadorId)===Number(m.id)?'selected':''}>${safe(m.nome)}</option>`).join('');
       const assignment=assignable ? `<div class="assign-row"><label for="assign-${safe(p.id)}">Motoboy</label><select id="assign-${safe(p.id)}" data-driver-select="${safe(p.id)}"><option value="">Selecione...</option>${selectOptions}</select><button class="secondary" data-assign="${safe(p.id)}" type="button">Atribuir</button></div>` : '';
       const needsPayment = ['DINHEIRO','CARTAO_ENTREGA'].includes(p.formaPagamento) &&
         p.statusPagamento==='PENDENTE_NA_ENTREGA' && p.status!=='CANCELADO';
+      const refundAction=p.formaPagamento==='MERCADO_PAGO' && p.status==='CANCELADO' &&
+        p.statusPagamento==='REEMBOLSO_PENDENTE' ?
+        `<button type="button" class="secondary" data-mp-refund="${safe(p.id)}">Solicitar reembolso integral MP</button>` : '';
+      const reconcileAction=p.formaPagamento==='MERCADO_PAGO' ?
+        `<button type="button" class="secondary" data-mp-verify="${safe(p.id)}">Verificar pagamento MP</button>` : '';
       const receiveAction= needsPayment ? `<button type="button" class="secondary" data-receive="${safe(p.id)}">Confirmar recebimento</button>` : '';
       const paymentLabel=p.formaPagamento ? `<p><strong>Pagamento: ${safe(paymentLabels[p.formaPagamento]||p.formaPagamento)} — ${safe(paymentStatuses[p.statusPagamento]||p.statusPagamento||'')}</strong>${p.trocoPara!=null?` · Troco para ${money(p.trocoPara)}`:''}</p>` : '<p>Pagamento: pedido legado sem registro.</p>';
       const actionNext = !waitingPix && next && next!=='ENTREGUE' ? `<button data-id="${safe(p.id)}" data-status="${safe(next)}" type="button">Avançar para ${safe(next.replaceAll('_',' '))}</button>` : '';
       return `<article class="order"><div class="order-head"><div><h2>Pedido #${safe(p.id)}</h2><p>${safe((p.dataCriacao||'').replace('T',' ').slice(0,16))}</p></div><span class="status">${safe(p.status)}</span></div>
         <ul class="items">${(p.itens||[]).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)} — ${money(i.precoUnitario)}</li>`).join('')}</ul>
-        <div class="order-bottom"><div class="order-prices"><strong>${money(p.total)}</strong>${p.enderecoEntrega?`<p class="order-location">${safe(p.enderecoEntrega)}</p><p>Itens: ${money(p.subtotal)} · Frete: ${money(p.frete)}</p>`:'<p>Pedido anterior: sem endereço/frete</p>'}${paymentLabel}<p>Motoboy: ${safe(p.entregadorNome||'não atribuído')}</p>${p.status==='SAIU_PARA_ENTREGA'?'<p>A confirmação final é realizada na área do motoboy.</p>':''}</div><div class="actions">${receiveAction}${actionNext}${cancellable?`<button data-id="${safe(p.id)}" data-status="CANCELADO" class="secondary" type="button">Cancelar pedido</button>`:''}</div></div>${assignment}</article>`;
+        <div class="order-bottom"><div class="order-prices"><strong>${money(p.total)}</strong>${p.enderecoEntrega?`<p class="order-location">${safe(p.enderecoEntrega)}</p><p>Itens: ${money(p.subtotal)} · Frete: ${money(p.frete)}</p>`:'<p>Pedido anterior: sem endereço/frete</p>'}${paymentLabel}<p>Motoboy: ${safe(p.entregadorNome||'não atribuído')}</p>${p.status==='SAIU_PARA_ENTREGA'?'<p>A confirmação final é realizada na área do motoboy.</p>':''}</div><div class="actions">${receiveAction}${reconcileAction}${refundAction}${actionNext}${cancellable?`<button data-id="${safe(p.id)}" data-status="CANCELADO" class="secondary" type="button">Cancelar pedido</button>`:''}</div></div>${assignment}</article>`;
     }).join(''):'<div class="empty">Nenhum pedido nesta visualização.</div>';
   }
   async function refresh(){
@@ -77,6 +82,22 @@
   $('showCanceled').addEventListener('change',()=>showOrders(ordersCache));
   $('logoutBtn').addEventListener('click',()=>logout('Sessão encerrada.'));
   $('orders').addEventListener('click',async e=>{
+    const verify=e.target.closest('[data-mp-verify]');
+    if(verify) {
+      const id=verify.dataset.mpVerify; verify.disabled=true;
+      try {await api(`/admin/pedidos/${id}/mercadopago/consultar`,{method:'POST'}); await refresh();}
+      catch(error){say(`Falha ao consultar Mercado Pago #${id}: ${error.message}`);verify.disabled=false;}
+      return;
+    }
+    const refund=e.target.closest('[data-mp-refund]');
+    if(refund) {
+      const id=refund.dataset.mpRefund;
+      if(!confirm(`ATENÇÃO: solicitar reembolso integral REAL do pedido #${id} no Mercado Pago? Não é simulação se as credenciais forem produtivas.`)) return;
+      refund.disabled=true;
+      try {await api(`/admin/pedidos/${id}/reembolso-mercadopago`,{method:'POST'}); await refresh();}
+      catch(error){say(`Falha no reembolso #${id}: ${error.message}. Verifique o status no Mercado Pago antes de repetir.`);refund.disabled=false;}
+      return;
+    }
     const receive=e.target.closest('[data-receive]');
     if(receive){
       const id=receive.dataset.receive;
@@ -190,6 +211,8 @@
         <div class="inventory-meta"><strong>${safe(p.nome)}</strong><span class="inventory-tag">${disabled?'Inativo':p.alcoolico===false?'Sem álcool':'18+'}</span>
         <p>${safe(p.categoria?.nome||'Sem categoria')} · Estoque: <strong>${safe(p.estoque)}</strong></p><div class="inventory-price">${money(p.preco)}</div></div>
         <div class="inventory-manage"><button type="button" class="secondary" data-product-edit="${safe(p.id)}">Editar</button>
+          <button type="button" class="secondary" data-product-toggle="${safe(p.id)}">${disabled?'Reativar':'Desativar'}</button>
+          <button type="button" class="secondary product-danger" data-product-delete="${safe(p.id)}" title="Só permite excluir produtos que nunca fizeram parte de pedidos">Excluir</button>
           <label>Qtd. <input aria-label="Quantidade a ajustar: ${safe(p.nome)}" type="number" data-product-quantity="${safe(p.id)}" min="1" step="1" value="1"></label>
           <button type="button" class="secondary" data-product-stock="${safe(p.id)}" data-sign="-1" aria-label="Diminuir estoque">−</button>
           <button type="button" data-product-stock="${safe(p.id)}" data-sign="1" aria-label="Aumentar estoque">+</button></div></article>`;
@@ -254,6 +277,30 @@
       $('productSave').textContent='Salvar alterações';$('productCancelEdit').hidden=false;
       $('productEditor').open=true;$('productEditor').scrollIntoView({behavior:'smooth',block:'start'});
       productMessage('Ao editar, o estoque não muda. Use os botões + e − na lista para ajustar quantidades.');return;
+    }
+    const toggle=e.target.closest('[data-product-toggle]');
+    if(toggle){
+      const id=toggle.dataset.productToggle,p=productsCache.find(p=>String(p.id)===id);
+      if(!p)return;
+      const ativar=p.ativo===false;
+      if(!confirm(`${ativar?'Reativar':'Desativar'} ${p.nome}? ${ativar?'Ele voltará ao catálogo.':'Ele desaparecerá da loja, mas ficará preservado no histórico.'}`))return;
+      toggle.disabled=true;
+      try{await api(`/admin/produtos/${id}/${ativar?'ativar':'desativar'}`,{method:'PATCH'});
+        await loadInventory();productMessage(ativar?'Produto reativado!':'Produto desativado. Histórico preservado.');}
+      catch(err){productMessage('Falha: '+err.message);toggle.disabled=false;}
+      return;
+    }
+    const remove=e.target.closest('[data-product-delete]');
+    if(remove){
+      const id=remove.dataset.productDelete,p=productsCache.find(p=>String(p.id)===id);
+      if(!p)return;
+      if(!confirm(`Excluir DEFINITIVAMENTE "${p.nome}"? Só é permitido se nunca participou de um pedido. Essa ação não pode ser desfeita.`))return;
+      remove.disabled=true;
+      try{await api(`/admin/produtos/${id}`,{method:'DELETE'});
+        if($('productForm').dataset.editId===String(id))resetProductForm();
+        await loadInventory();productMessage('Produto excluído definitivamente (sem histórico vinculado).');}
+      catch(err){productMessage(err.status===409?'Este produto já aparece em pedidos. Use Desativar para preservar o histórico.':'Não foi possível excluir: '+err.message);remove.disabled=false;}
+      return;
     }
     const stock=e.target.closest('[data-product-stock]');if(!stock)return;
     const id=stock.dataset.productStock, p=productsCache.find(p=>String(p.id)===id);

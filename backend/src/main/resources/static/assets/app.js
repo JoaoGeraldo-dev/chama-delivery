@@ -1,4 +1,4 @@
-/* Chama Delivery V09.3 — sugestões de busca acessíveis e catálogo protegido por idade. */
+/* Chama Delivery V09.6 — checkout Mercado Pago em homologação. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -67,7 +67,7 @@
   const categoryIcon = {'Todas':'▦','Cervejas':'♧','Destilados':'◧','Vinhos':'♢','Energéticos':'ϟ','Refrigerantes':'▣','Combos':'▤','Águas':'◈','Sucos':'◈'};
   const state = {
     products: [], demo: true, category: 'Todas', search: '',
-    checkoutToken:null, pixSandbox:false, pixPedidoId:null, pixCpfTemp:null, cart: {}, auth: null, ageStatus: null, authMode: 'login', pendingCheckout: false, pendingAddress: false, addresses: [], selectedAddressId: null, quote: null
+    checkoutToken:null, pixSandbox:false, mpEnabled:false, checkoutEnabled:true, pixPedidoId:null, pixCpfTemp:null, cart: {}, auth: null, ageStatus: null, authMode: 'login', pendingCheckout: false, pendingAddress: false, addresses: [], selectedAddressId: null, quote: null
   };
   // Carrinho é persistido no navegador; credenciais e JWT nunca vão para localStorage.
   try { state.cart = JSON.parse(localStorage.getItem('chama.cart.v1') || '{}') || {}; } catch { state.cart = {}; }
@@ -82,6 +82,7 @@
     state.pendingAddress = false;
     state.pendingCheckout = false;
     state.pixPedidoId=null;state.pixCpfTemp=null;
+    sessionStore.remove('chama.checkout.v096');
     $('deliveryLocation').textContent = 'Área de entrega a definir';
     $('addressList').textContent = '';
     $('ordersContent').textContent = '';
@@ -123,6 +124,7 @@
   }
   function saveCart() {
     state.checkoutToken = null;
+    sessionStore.remove('chama.checkout.v096');
     try { localStorage.setItem('chama.cart.v1', JSON.stringify(state.cart)); } catch { /* preview continues without persistence */ }
     renderCartCount();
   }
@@ -224,7 +226,8 @@
   }
   async function jsonFetch(path, options = {}) {
     const controller = new AbortController();
-    const abort = setTimeout(() => controller.abort(), 5000);
+    // Render Free pode levar mais tempo para despertar; não mostrar produtos fictícios durante indisponibilidade.
+    const abort = setTimeout(() => controller.abort(), path === '/produtos' ? 65000 : 20000);
     try {
       const res = await fetch(path, { ...options, signal: controller.signal, headers: { 'Accept':'application/json', ...(options.body ? { 'Content-Type':'application/json' } : {}), ...(options.headers || {}) } });
       const type = res.headers.get('content-type') || '';
@@ -249,10 +252,14 @@
       $('modeChip').className = 'mode-chip live';
       $('modeChip').textContent = '● Catálogo conectado ao backend';
     } catch {
-      state.products = demoProducts;
-      state.demo = true;
+      // Demonstração só quando o HTML é aberto diretamente como arquivo.
+      // Em localhost/Render, NUNCA fingir estoque/preços reais com itens fictícios.
+      state.demo = location.protocol === 'file:';
+      state.products = state.demo ? demoProducts : [];
       $('modeChip').className = 'mode-chip demo';
-      $('modeChip').textContent = '◉ Modo demonstração';
+      $('modeChip').textContent = state.demo
+        ? '◉ Modo demonstração (sem servidor)'
+        : 'Catálogo temporariamente indisponível — tente atualizar';
     }
     // Evita carregar quantidades inválidas vindas de sessões com catálogo diferente.
     Object.keys(state.cart).forEach(id => { const p=getProduct(id); if(!p || p.estoque <= 0) delete state.cart[id]; else state.cart[id] = Math.min(Number(state.cart[id]) || 0, Number(p.estoque)); });
@@ -278,15 +285,17 @@
     $('sidebarSubtotal').textContent = money(total);
     $('sidebarTotal').textContent = money(total);
     $('sidebarItems').innerHTML = entries.length ? entries.map(({p,quantity}) => `<div class="sidebar-item"><div>${visual(p)}</div><div class="summary-info"><h3>${safe(p.nome)}</h3><p>${safe(p.descricao||'')}</p><div class="mini-stepper"><button type="button" data-change="${safe(p.id)}" data-delta="-1" aria-label="Diminuir ${safe(p.nome)}">−</button> ${quantity} <button type="button" data-change="${safe(p.id)}" data-delta="1" aria-label="Aumentar ${safe(p.nome)}">+</button></div></div><strong>${money(Number(p.preco)*quantity)}</strong></div>`).join('') : '<div class="sidebar-empty">Seu carrinho está vazio.<br>Escolha sua bebida favorita!</div>';
-    $('sidebarCheckout').disabled = !entries.length;
+    $('sidebarCheckout').disabled = !entries.length || (!state.demo && !state.checkoutEnabled);
   }
   function renderCart() {
     const entries = cartLines();
     $('cartItems').innerHTML = entries.length ? entries.map(({p,quantity}) => `<div class="cart-row"><div class="cart-thumb">${visual(p)}</div><div class="cart-row-main"><h3>${safe(p.nome)}</h3><strong>${money(Number(p.preco) * quantity)}</strong><div class="stepper"><button type="button" data-change="${safe(p.id)}" data-delta="-1" aria-label="Diminuir ${safe(p.nome)}">−</button><span>${quantity}</span><button type="button" data-change="${safe(p.id)}" data-delta="1" aria-label="Aumentar ${safe(p.nome)}">+</button><button type="button" class="remove-btn" data-remove="${safe(p.id)}">Remover</button></div></div></div>`).join('') : '<div class="cart-empty"><span>🛒</span>Seu carrinho ainda está vazio.<br>Escolha uma bebida para começar!</div>';
     const total = entries.reduce((sum, {p,quantity}) => sum + Number(p.preco) * quantity, 0);
     $('cartTotal').textContent = money(total);
-    $('checkoutBtn').disabled = !entries.length;
-    $('checkoutBtn').textContent = state.demo ? 'Simular pedido →' : 'Escolher endereço e calcular frete →';
+    $('checkoutBtn').disabled = !entries.length || (!state.demo && !state.checkoutEnabled);
+    $('checkoutBtn').textContent = !state.demo && !state.checkoutEnabled
+      ? 'Pedidos temporariamente indisponíveis (homologação)'
+      : state.demo ? 'Simular pedido →' : 'Escolher endereço e calcular frete →';
   }
   function cartChange(id, delta) {
     const p = getProduct(id); if (!p) return;
@@ -536,7 +545,7 @@
     try {
       const orders = await jsonFetch('/pedidos', {headers:{Authorization:`Bearer ${loginDaConsulta}`},cache:'no-store'});
       if (state.auth?.token !== loginDaConsulta) return;
-      $('ordersContent').innerHTML = Array.isArray(orders) && orders.length ? orders.map(p => `<article class="order-card"><span class="order-status">${safe(p.status)}</span><h3>Pedido #${safe(p.id)}</h3><div class="order-meta">${safe((p.dataCriacao || '').replace('T',' ').slice(0,16))}</div><ul>${(p.itens || []).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)}</li>`).join('')}</ul><strong>${money(p.total)}</strong>${p.enderecoEntrega ? `<p class="order-address">Entrega: ${safe(p.enderecoEntrega)}<br>Subtotal ${money(p.subtotal)} · Frete ${money(p.frete)}</p>` : `<p class="order-address">Pedido antigo: sem endereço/frete</p>`}${p.formaPagamento?`<p class="order-address">${safe(paymentLabels[p.formaPagamento]||p.formaPagamento)} · ${safe(statusPayment[p.statusPagamento]||p.statusPagamento||'')}</p>`:''}</article>`).join('') : '<p class="cart-empty">Você ainda não fez pedidos.</p>';
+      $('ordersContent').innerHTML = Array.isArray(orders) && orders.length ? orders.map(p => `<article class="order-card"><span class="order-status">${safe(p.status)}</span><h3>Pedido #${safe(p.id)}</h3><div class="order-meta">${safe((p.dataCriacao || '').replace('T',' ').slice(0,16))}</div><ul>${(p.itens || []).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)}</li>`).join('')}</ul><strong>${money(p.total)}</strong>${p.enderecoEntrega ? `<p class="order-address">Entrega: ${safe(p.enderecoEntrega)}<br>Subtotal ${money(p.subtotal)} · Frete ${money(p.frete)}</p>` : `<p class="order-address">Pedido antigo: sem endereço/frete</p>`}${p.formaPagamento?`<p class="order-address">${safe(paymentLabels[p.formaPagamento]||p.formaPagamento)} · ${safe(statusPayment[p.statusPagamento]||p.statusPagamento||'')}</p>`:''}${p.formaPagamento==='MERCADO_PAGO' && p.statusPagamento==='AGUARDANDO_MP' && p.status!=='CANCELADO'?`<button class="outline-btn" type="button" data-mp-repay="${safe(p.id)}">Retomar pagamento seguro</button>`:''}${p.formaPagamento==='MERCADO_PAGO'?`<button class="outline-btn" type="button" data-mp-consultar="${safe(p.id)}">Verificar pagamento</button>`:''}</article>`).join('') : '<p class="cart-empty">Você ainda não fez pedidos.</p>';
     } catch (error) {
       if (state.auth?.token !== loginDaConsulta) return;
       $('ordersContent').textContent = error.status === 401 ? 'Sua sessão expirou. Faça login novamente.' : `Não foi possível carregar os pedidos: ${error.message}`;
@@ -547,11 +556,20 @@
     try {
       const config=await jsonFetch('/pagamentos/configuracao');
       state.pixSandbox=!!config.pixSandboxHabilitado;
-    } catch {state.pixSandbox=false;}
+      state.mpEnabled=!!config.mercadoPagoHabilitado;
+      state.checkoutEnabled=config.checkoutHabilitado!==false;
+    } catch {state.pixSandbox=false;state.mpEnabled=false;state.checkoutEnabled=false;}
+    renderCart();renderSidebar();
     const radio=document.querySelector('input[name="formaPagamento"][value="PIX"]');
     radio.disabled=!state.pixSandbox;
     $('pixOption').classList.toggle('payment-disabled',!state.pixSandbox);
-    $('pixOptionHelp').textContent=state.pixSandbox?'Sandbox de testes habilitado. Ainda não é pagamento comercial.':'Indisponível até conectar o Asaas Sandbox';
+    $('pixOptionHelp').textContent=state.pixSandbox?'Sandbox Asaas disponível para testes.':'Pix antigo indisponível; use o Mercado Pago.';
+    const mpRadio=document.querySelector('input[name="formaPagamento"][value="MERCADO_PAGO"]');
+    if (mpRadio) {
+      mpRadio.disabled=!state.mpEnabled;
+      $('mpOption').classList.toggle('payment-disabled',!state.mpEnabled);
+      $('mpOptionHelp').textContent=state.mpEnabled?'Pix e cartão no ambiente seguro do Mercado Pago.':'Será habilitado após configurar e testar o Mercado Pago.';
+    }
     if (!state.pixSandbox && radio.checked) document.querySelector('input[name="formaPagamento"][value="DINHEIRO"]').checked=true;
     updatePaymentUI();
   }
@@ -562,16 +580,17 @@
     const h=Array.from(data,x=>x.toString(16).padStart(2,'0')).join('');
     return `${h.slice(0,8)}-${h.slice(8,12)}-${h.slice(12,16)}-${h.slice(16,20)}-${h.slice(20)}`;
   }
-  const paymentLabels = {DINHEIRO:'Dinheiro na entrega',CARTAO_ENTREGA:'Cartão na entrega',PIX:'Pix'};
-  const statusPayment = {PENDENTE_NA_ENTREGA:'A receber na entrega',AGUARDANDO_PIX:'Aguardando Pix',PAGO:'Pago',CANCELADO:'Cancelado',REEMBOLSO_PENDENTE:'Reembolso pendente'};
+  const paymentLabels = {DINHEIRO:'Dinheiro na entrega',CARTAO_ENTREGA:'Cartão na entrega',PIX:'Pix Sandbox',MERCADO_PAGO:'Mercado Pago (Pix/cartão)'};
+  const statusPayment = {PENDENTE_NA_ENTREGA:'A receber na entrega',AGUARDANDO_PIX:'Aguardando Pix',AGUARDANDO_MP:'Aguardando Mercado Pago',PAGO:'Pago',CANCELADO:'Cancelado',REEMBOLSO_PENDENTE:'Reembolso pendente'};
   function selectedPayment() { return document.querySelector('input[name="formaPagamento"]:checked')?.value || 'DINHEIRO'; }
   function updatePaymentUI() {
     state.checkoutToken = null;
+    sessionStore.remove('chama.checkout.v096');
     const method = selectedPayment();
     const cash = method === 'DINHEIRO';
     $('pixCpfGroup').hidden = method !== 'PIX';
     $('changeGroup').hidden = !cash;
-    $('confirmCheckout').textContent = method === 'PIX' ? 'Gerar Pix de teste →' : 'Criar pedido com '+ (cash?'dinheiro':'cartão') +' na entrega →';
+    $('confirmCheckout').textContent = method === 'PIX' ? 'Gerar Pix de teste →' : method==='MERCADO_PAGO' ? 'Ir para pagamento seguro →' : 'Criar pedido com '+ (cash?'dinheiro':'cartão') +' na entrega →';
   }
   const subtotal = () => cartLines().reduce((sum,{p,quantity})=>sum + Number(p.preco)*quantity,0);
   function labelAddress(a) { return `${a.logradouro}, ${a.numero} — ${a.bairro}, ${a.cidade}/${a.uf}`; }
@@ -611,12 +630,13 @@
     const quote = state.quote;
     $('checkoutSubtotal').textContent = money(subtotal());
     $('checkoutTotal').textContent = quote ? money(subtotal()+Number(quote.frete)) : 'A calcular';
-    $('confirmCheckout').disabled = !quote || !cartLines().length || state.demo ||
+    $('confirmCheckout').disabled = !quote || !cartLines().length || state.demo || !state.checkoutEnabled ||
       (isMinor() && cartLines().some(({p}) => requiresAdult(p)));
     if (quote) $('shippingQuote').textContent = `✓ Entrega disponível em ${quote.bairro}, ${quote.cidade}/${quote.uf}. Frete: ${money(quote.frete)}.`;
   }
   async function chooseAddress(id) {
     state.checkoutToken = null;
+    sessionStore.remove('chama.checkout.v096');
     state.selectedAddressId = Number(id);
     state.quote = null;
     renderAddresses();
@@ -718,6 +738,7 @@
   }
   async function handleCheckout() {
     if (!cartLines().length) return;
+    if (!state.demo && !state.checkoutEnabled) {toast('Pedidos pausados: ambiente de homologação.');return;}
     if (state.demo) {
       state.cart={};saveCart();closeOverlay();toast('Pedido simulado! Nenhuma compra ou cobrança realizada.');return;
     }
@@ -726,6 +747,7 @@
   }
   async function confirmTestOrder() {
     if (!state.quote || !state.selectedAddressId || !cartLines().length || !state.auth) return;
+    if (!state.checkoutEnabled) {$('addressError').textContent='Pedidos pausados enquanto a loja está em homologação.';return;}
     const loginQueConfirmou = state.auth.token;
     try {
       const idade = await jsonFetch('/usuarios/maioridade', {headers:authorized()});
@@ -764,12 +786,16 @@
     if (trocoPara !== null && (!Number.isFinite(trocoPara) || trocoPara < subtotal() + Number(state.quote.frete))) {
       $('addressError').textContent = 'Para pedir troco, informe um valor igual ou superior ao total do pedido.';return;
     }
-    if (!window.confirm('Criar pedido no banco LOCAL? Forma de pagamento: '+paymentLabels[formaPagamento]+'. Esta ação reserva/desconta estoque. Pix usa SOMENTE o Asaas Sandbox.')) return;
+    if (formaPagamento==='MERCADO_PAGO' && !state.mpEnabled) {
+      $('addressError').textContent='Mercado Pago indisponível neste momento.';return;
+    }
+    if (!window.confirm('Criar pedido de HOMOLOGAÇÃO? Forma de pagamento: '+paymentLabels[formaPagamento]+'. O estoque será reservado. Se escolher Mercado Pago, você será redirecionado para o checkout seguro.')) return;
     $('confirmCheckout').disabled=true;
-    state.checkoutToken ||= newCheckoutId();
+    state.checkoutToken ||= sessionStore.get('chama.checkout.v096') || newCheckoutId();
+    sessionStore.set('chama.checkout.v096',state.checkoutToken);
     try {
       const entries=cartLines();
-      const result=await jsonFetch('/pedidos/checkout',{method:'POST',headers:authorized(),body:JSON.stringify({
+      const result=await jsonFetch(formaPagamento==='MERCADO_PAGO'?'/pedidos/checkout-mercadopago':'/pedidos/checkout',{method:'POST',headers:authorized(),body:JSON.stringify({
         enderecoId:state.selectedAddressId,
         formaPagamento,
         trocoPara,
@@ -777,6 +803,14 @@
         itens:entries.map(({p,quantity})=>({produtoId:p.id,quantidade:quantity}))
       })});
       if (state.auth?.token !== loginQueConfirmou) return;
+      if (formaPagamento==='MERCADO_PAGO') {
+        if (!/^https:\/\/(?:[a-z0-9-]+\.)*mercadopago\.com(?:\.br)?\//i.test(result.checkoutUrl||''))
+          throw new Error('Link do Mercado Pago inválido. O pedido pode ter sido criado; consulte Meus pedidos.');
+        state.checkoutToken=null;state.cart={};saveCart();closeOverlay();
+        // Redirecionamento ao ambiente hospedado; dados de cartão não passam pelo Chama.
+        window.location.assign(result.checkoutUrl);
+        return;
+      }
       state.checkoutToken=null;state.cart={};saveCart();closeOverlay();
       toast(`Pedido #${result.id} registrado com ${paymentLabels[formaPagamento]}! Total ${money(result.total)}. Pagamento pendente.`);
       await loadProducts();
@@ -855,6 +889,26 @@
       const cpf=state.pixCpfTemp || window.prompt('Informe novamente o CPF de homologação (11 dígitos):');
       if (cpf) openPix(state.pixPedidoId,cpf.replace(/\D/g,''));
     });
+    $('ordersContent').addEventListener('click',async event=>{
+      const check=event.target.closest('[data-mp-consultar]');
+      if (check && state.auth) {
+        check.disabled=true;
+        try {
+          const data=await jsonFetch(`/pedidos/${Number(check.dataset.mpConsultar)}/mercadopago/consultar`,{method:'POST',headers:authorized()});
+          toast(data.status==='PAGO'?'Pagamento confirmado pelo Mercado Pago!':'Pagamento ainda não confirmado.');
+          await showOrders();
+        } catch(e){toast('Não foi possível conferir o pagamento: '+e.message);check.disabled=false;}
+        return;
+      }
+      const btn=event.target.closest('[data-mp-repay]'); if (!btn || !state.auth) return;
+      btn.disabled=true;
+      try {
+        const id=Number(btn.dataset.mpRepay);
+        const data=await jsonFetch(`/pedidos/${id}/mercadopago`,{headers:authorized()});
+        if (!/^https:\/\/(?:[a-z0-9-]+\.)*mercadopago\.com(?:\.br)?\//i.test(data.checkoutUrl||'')) throw new Error('Endereço de pagamento inválido');
+        window.location.assign(data.checkoutUrl);
+      } catch(e){toast('Não foi possível retomar o pagamento: '+e.message);btn.disabled=false;}
+    });
     $('ordersBtn').addEventListener('click',showOrders);
     $('mobileOrdersBtn').addEventListener('click',showOrders);
     $('accountBtn').addEventListener('click',abrirPerfil);
@@ -876,7 +930,7 @@
     $('authForm').addEventListener('submit',handleAuth);
     $('loginTab').addEventListener('click',()=>setAuthMode('login'));
     $('signupTab').addEventListener('click',()=>setAuthMode('signup'));
-    $('reloadBtn').addEventListener('click',async()=>{await loadProducts();toast(state.demo ? 'Catálogo de demonstração carregado.' : 'Produtos atualizados!');});
+    $('reloadBtn').addEventListener('click',async()=>{await loadProducts();toast(state.demo ? 'Modo demonstração.' : state.products.length?'Produtos atualizados!':'Se a API estiver lenta, tente novamente em instantes.');});
     $('closeAge').addEventListener('click',()=>{$('ageModal').hidden=true;});
     $('ageForm').addEventListener('submit',async event=>{
       event.preventDefault();
@@ -896,6 +950,14 @@
     if (redirecionarEntregador(state.auth)) return;
     if (redirecionarAdministrador(state.auth)) return;
     bind();setTheme(document.documentElement.dataset.theme === 'light' ? 'light' : 'dark');updateAccount();renderCartCount();
+    const mpReturn=new URLSearchParams(location.search).get('mp_return');
+    if (['success','failure','pending'].includes(mpReturn)) {
+      // Nunca afirmar PAGO baseado em parâmetros da URL! Somente API autenticada.
+      const mensagem=mpReturn==='success'?'Pagamento enviado. Consulte Meus pedidos para verificar a confirmação.':
+        mpReturn==='pending'?'Pagamento pendente. Consulte Meus pedidos.':'Pagamento não concluído. Use Meus pedidos para tentar novamente.';
+      setTimeout(()=>toast(mensagem),250);
+      window.history.replaceState({},'',location.pathname);
+    }
     loadProducts();loadPaymentConfig(); if(state.auth) void carregarFotoPerfil();
   }
   init();

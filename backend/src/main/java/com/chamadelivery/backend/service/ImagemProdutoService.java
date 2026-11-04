@@ -3,6 +3,7 @@ package com.chamadelivery.backend.service;
 import com.chamadelivery.backend.config.ImagemProdutoConfig;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.core.env.Environment;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import javax.imageio.ImageIO;
@@ -18,10 +19,17 @@ import java.util.UUID;
 
 @Service
 public class ImagemProdutoService {
+    private final Environment ambiente;
+    public ImagemProdutoService(Environment ambiente) { this.ambiente = ambiente; }
     private static final long LIMITE_BYTES = 3L * 1024 * 1024;
     private static final long LIMITE_PIXELS = 10_000_000L;
 
     public String salvar(MultipartFile arquivo) {
+        // Render Free não tem disco persistente: upload local seria perdido após redeploy.
+        if (java.util.Arrays.asList(ambiente.getActiveProfiles()).contains("render")
+                && !"true".equalsIgnoreCase(ambiente.getProperty("chama.upload-disco-persistente", "false")))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Render sem disco persistente: envie a imagem ao Cloudinary e cole a URL HTTPS no cadastro");
         if (arquivo == null || arquivo.isEmpty() || arquivo.getSize() > LIMITE_BYTES)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "A foto precisa ter até 3 MB (JPG ou PNG)");
 

@@ -13,6 +13,9 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Pedido p where p.asaasPagamentoId=:id")
     Optional<Pedido> findByAsaasPagamentoIdForUpdate(@Param("id") String id);
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select p from Pedido p where p.mpPagamentoId = :id")
+    Optional<Pedido> findByMpPagamentoIdForUpdate(@Param("id") String id);
     Optional<Pedido> findByUsuarioIdAndCheckoutToken(Long usuarioId, String checkoutToken);
     @EntityGraph(attributePaths = {"itens", "itens.produto", "usuario"})
     List<Pedido> findByUsuarioIdOrderByDataCriacaoDesc(Long usuarioId);

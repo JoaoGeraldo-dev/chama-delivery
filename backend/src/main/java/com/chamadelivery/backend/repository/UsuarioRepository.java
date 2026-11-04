@@ -20,6 +20,12 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     @Query("select u from Usuario u where u.recuperacaoTokenHash = :hash")
     Optional<Usuario> findByRecuperacaoTokenHashForUpdate(@Param("hash") String hash);
 
+    // Bloqueia o usuário enquanto o ADMIN revoga suas permissões, dentro de uma transação.
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from Usuario u where u.id = :id")
+    Optional<Usuario> findByIdForUpdate(@Param("id") Long id);
+
     boolean existsByEmail(String email);
+    long countByRole(Role role);
     List<Usuario> findByRoleOrderByNomeAsc(Role role);
 }

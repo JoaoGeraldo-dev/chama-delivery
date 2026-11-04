@@ -53,3 +53,15 @@ html[data-theme="light"] .account-panel label{color:#333}
 html[data-theme="light"] .account-profile-name{color:#a35b00}
 html[data-theme="light"] .account-warning{color:#555}
 @media(max-width:740px){.account-layout{grid-template-columns:1fr}.account-panel{padding:19px}}
+
+/* V09.5 - gestão de contas administrativas sem excluir histórico */
+.account-admins{max-width:800px;margin:18px auto 0}
+.admin-account-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px 0;border-bottom:1px solid #343434}
+.admin-account-row:last-child{border-bottom:0}
+.admin-account-row strong,.admin-account-row small{display:block;overflow-wrap:anywhere}
+.admin-account-row small{color:#aaa;margin-top:5px}
+.admin-account-row button{width:auto;white-space:nowrap;margin:0}
+.admin-account-self{color:#ffb323;font-size:12px;font-weight:700;white-space:nowrap}
+html[data-theme="light"] .admin-account-row{border-color:#ddd}
+html[data-theme="light"] .admin-account-row small{color:#666}
+@media(max-width:480px){.admin-account-row{align-items:flex-start;flex-direction:column}.admin-account-row button{width:100%}}

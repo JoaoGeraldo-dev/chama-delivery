@@ -5,6 +5,7 @@ import com.chamadelivery.backend.model.Categoria;
 import com.chamadelivery.backend.model.Produto;
 import com.chamadelivery.backend.repository.CategoriaRepository;
 import com.chamadelivery.backend.repository.ProdutoRepository;
+import com.chamadelivery.backend.repository.ItemPedidoRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,11 +18,13 @@ public class ProdutoService{
 
     private final ProdutoRepository produtoRepository;
     private final CategoriaRepository categoriaRepository;
+    private final ItemPedidoRepository itensPedido;
 
 
-    public ProdutoService(ProdutoRepository produtoRepository, CategoriaRepository categoriaRepository){
+    public ProdutoService(ProdutoRepository produtoRepository, CategoriaRepository categoriaRepository, ItemPedidoRepository itensPedido){
         this.produtoRepository = produtoRepository;
         this.categoriaRepository = categoriaRepository;
+        this.itensPedido = itensPedido;
     }
 
     @Transactional
@@ -123,6 +126,30 @@ public class ProdutoService{
                 );
         produto.setAtivo(false);
 
+        return produtoRepository.save(produto);
+    }
+
+    /** Exclusão definitiva apenas de cadastros jamais usados em pedidos.
+     * O lock é compartilhado com o checkout, evitando excluir durante uma venda.
+     * Histórico nunca deve ser apagado em cascata.
+     */
+    @Transactional
+    public void excluirSemHistorico(Long id) {
+        Produto produto = produtoRepository.findByIdForUpdate(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+        if (itensPedido.existsByProdutoId(id))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Produto presente no histórico de pedidos: use Desativar em vez de Excluir");
+        produtoRepository.delete(produto);
+        produtoRepository.flush();
+        // Não exclui a foto: URLs podem ser reutilizadas por outros produtos.
+    }
+
+    @Transactional
+    public Produto ativar(Long id) {
+        Produto produto = produtoRepository.findByIdForUpdate(id).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+        produto.setAtivo(true);
         return produtoRepository.save(produto);
     }
 

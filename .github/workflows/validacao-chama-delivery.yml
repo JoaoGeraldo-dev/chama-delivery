@@ -1,0 +1,87 @@
+name: Validacao Chama Delivery (Java 21 + MySQL)
+
+on:
+  push:
+    branches: ["main", "validacao-*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: senha-apenas-ci-nao-producao
+          MYSQL_DATABASE: chama_delivery_teste
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u root -psenha-apenas-ci-nao-producao"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=15
+    env:
+      # MySQL DESCARTAVEL do GitHub Actions, jamais o banco Aiven/producao.
+      SPRING_DATASOURCE_URL: jdbc:mysql://127.0.0.1:3306/chama_delivery_teste?useSSL=false&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: root
+      SPRING_DATASOURCE_PASSWORD: senha-apenas-ci-nao-producao
+      SPRING_JPA_HIBERNATE_DDL_AUTO: create-drop
+      JWT_SECRET: segredo-exclusivo-ci-nunca-usar-em-producao-0123456789-0123456789
+      CHAMA_CHECKOUT_ENABLED: 'false'
+      MP_SANDBOX: 'true'
+      MP_PRODUCTION_ENABLED: 'false'
+      CHAMA_TEST_DB_URL: jdbc:mysql://127.0.0.1:3306/chama_delivery_teste?useSSL=false&allowPublicKeyRetrieval=true
+      CHAMA_TEST_DB_USER: root
+      CHAMA_TEST_DB_PASSWORD: senha-apenas-ci-nao-producao
+
+    steps:
+      - name: Obter codigo
+        uses: actions/checkout@v4
+
+      - name: Preparar Java 21 e cache Maven
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Preparar Maven Wrapper
+        working-directory: backend
+        run: chmod +x ./mvnw
+
+      - name: Compilar + executar testes unitarios e contexto Spring
+        working-directory: backend
+        run: ./mvnw -B -ntp clean test
+
+      - name: Teste concorrente com estoque e MySQL descartavel
+        working-directory: backend
+        run: ./mvnw -B -ntp -Dtest=EstoqueConcorrenteIT test
+
+      - name: Validar sintaxe dos scripts JavaScript
+        shell: bash
+        run: |
+          find backend/src/main/resources/static -type f -name '*.js' -print0 |
+            while IFS= read -r -d '' arquivo; do
+              node --check "$arquivo" || exit 1
+            done
+
+      - name: Validar empacotamento para Render
+        working-directory: backend
+        run: ./mvnw -B -ntp -DskipTests package
+
+      - name: Anexar relatorios JUnit quando disponiveis
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: relatorios-java-chama
+          path: backend/target/surefire-reports/
+          if-no-files-found: ignore
+          retention-days: 7

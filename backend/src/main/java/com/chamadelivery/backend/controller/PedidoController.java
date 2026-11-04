@@ -17,11 +17,14 @@ import java.util.List;
 public class PedidoController {
     private final PedidoService pedidoService;
     private final boolean permitirLegado;
+    private final boolean checkoutHabilitado;
 
     public PedidoController(PedidoService pedidoService,
-                            @Value("${chama.legacy-test-checkout-enabled:false}") boolean permitirLegado){
+                            @Value("${chama.legacy-test-checkout-enabled:false}") boolean permitirLegado,
+                            @Value("${chama.checkout.enabled:true}") boolean checkoutHabilitado){
         this.pedidoService = pedidoService;
         this.permitirLegado = permitirLegado;
+        this.checkoutHabilitado = checkoutHabilitado;
     }
 
     @PostMapping
@@ -47,6 +50,9 @@ public class PedidoController {
     @PostMapping("/checkout")
     public PedidoResponseDTO checkout(@Valid @RequestBody com.chamadelivery.backend.dto.CheckoutPagamentoDTO body,
                                      Authentication authentication) {
+        if (!checkoutHabilitado)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Loja em homologação: criação de pedidos desativada temporariamente.");
         return pedidoService.checkoutPagamento(authentication.getName(),body);
     }
     @GetMapping

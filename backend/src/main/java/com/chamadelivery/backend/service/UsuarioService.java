@@ -11,6 +11,7 @@ import com.chamadelivery.backend.repository.UsuarioRepository;
 import org.springframework.http.HttpStatus;
 import java.time.LocalDate;
 import java.util.Map;
+import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,11 +23,13 @@ public class UsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final TentativasLoginService tentativas;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder, JwtService jwtService){
+    public UsuarioService(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder, JwtService jwtService, TentativasLoginService tentativas){
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtService = jwtService;
+        this.tentativas = tentativas;
     }
 
     @Transactional(readOnly = true)
@@ -157,29 +160,53 @@ public class UsuarioService {
         );
     }
 
+    @Transactional(readOnly = true)
+    public List<UsuarioResponseDTO> listarAdministradores() {
+        return usuarioRepository.findByRoleOrderByNomeAsc(Role.ADMIN).stream()
+                .map(u -> new UsuarioResponseDTO(u.getId(), u.getNome(), u.getEmail(), u.getRole()))
+                .toList();
+    }
+
+    /** Revoga apenas a permissão, nunca apaga pedidos ou dados históricos. */
+    @Transactional
+    public void revogarAdministrador(String solicitanteEmail, Long alvoId) {
+        Usuario solicitante = usuarioRepository.findByEmail(solicitanteEmail).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.FORBIDDEN, "Acesso negado"));
+        if (solicitante.getRole() != Role.ADMIN)
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Acesso negado");
+        Usuario alvo = usuarioRepository.findByIdForUpdate(alvoId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Administrador não encontrado"));
+        if (alvo.getId().equals(solicitante.getId()))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Não é permitido remover seu próprio acesso");
+        if (alvo.getRole() != Role.ADMIN)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Essa conta não é ADMIN");
+        if (usuarioRepository.countByRole(Role.ADMIN) < 2)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "É necessário manter pelo menos um ADMIN");
+        alvo.setRole(Role.CLIENTE);
+        alvo.setSessaoVersao(java.util.UUID.randomUUID().toString());
+        alvo.setRecuperacaoTokenHash(null);
+        alvo.setRecuperacaoExpiraEm(null);
+        alvo.setRecuperacaoSolicitadaEm(null);
+        usuarioRepository.saveAndFlush(alvo);
+    }
+
     @Transactional
     public LoginResponseDTO login(LoginRequestDTO dto){
-
-        Usuario usuario = usuarioRepository.findByEmail(dto.getEmail())
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.UNAUTHORIZED,
-                                "Email ou senha invalidos"
-                        )
-                );
-
-        Boolean senhaCorreta = passwordEncoder.matches(
-                dto.getSenha(),
-                usuario.getSenha()
-
-        );
-
-        if (!senhaCorreta){
-            throw new ResponseStatusException(
-                    HttpStatus.UNAUTHORIZED,
-                    "Email ou senha invalidos"
-            );
+        if (dto == null || dto.getEmail() == null || dto.getSenha() == null
+                || dto.getEmail().length() > 254 || dto.getSenha().length() > 128) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Email ou senha inválidos");
         }
+        String email = dto.getEmail().trim().toLowerCase(java.util.Locale.ROOT);
+        if (!email.contains("@") || tentativas.bloqueado(email))
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Email ou senha inválidos. Se houve muitas tentativas, tente novamente mais tarde.");
+        Usuario usuario = usuarioRepository.findByEmail(email).orElse(null);
+        if (usuario == null || !passwordEncoder.matches(dto.getSenha(), usuario.getSenha())) {
+            tentativas.registrarFalha(email);
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED,
+                    "Email ou senha inválidos. Se houve muitas tentativas, tente novamente mais tarde.");
+        }
+        tentativas.limpar(email);
         // A V09.3 não emitia versão de sessão. Criar apenas na primeira autenticação
         // preserva valores VARCHAR(36) que já existam no banco da Aiven.
         if (usuario.getSessaoVersao() == null || usuario.getSessaoVersao().isBlank()) {

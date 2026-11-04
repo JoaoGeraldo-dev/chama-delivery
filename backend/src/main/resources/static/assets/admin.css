@@ -71,3 +71,8 @@ html[data-theme="light"] .inventory-thumb,html[data-theme="light"] .photo-previe
 html[data-theme="light"] .inventory-meta p,html[data-theme="light"] .inventory-stats small,html[data-theme="light"] .photo-preview{color:#565e68}
 html[data-theme="light"] .inventory-meta .inventory-price,html[data-theme="light"] .inventory-stats strong{color:#985900}
 @media(max-width:760px){.inventory-card{align-items:flex-start;flex-wrap:wrap}.inventory-manage{width:100%;justify-content:flex-start}.new-category{flex-direction:column;align-items:stretch}.product-form{grid-template-columns:1fr}.inventory-stats>div{padding:10px}.inventory-stats strong{font-size:19px}}
+
+/* V09.5: destaque discreto para exclusão definitiva */
+.inventory-manage .product-danger{border-color:#a24c44;color:#ffc1b9}
+.inventory-manage .product-danger:hover{background:#421d18}
+html[data-theme="light"] .inventory-manage .product-danger{color:#a32521;border-color:#bc6059}

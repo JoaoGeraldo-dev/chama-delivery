@@ -1,2 +1,2 @@
 package com.chamadelivery.backend.model;
-public enum FormaPagamento { PIX, DINHEIRO, CARTAO_ENTREGA }
+public enum FormaPagamento { PIX, DINHEIRO, CARTAO_ENTREGA, MERCADO_PAGO }

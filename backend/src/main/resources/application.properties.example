@@ -15,5 +15,17 @@ jwt.secret=${JWT_SECRET}
 chama.asaas.sandbox.api-key=${ASAAS_SANDBOX_API_KEY:}
 chama.asaas.webhook-token=${ASAAS_WEBHOOK_TOKEN:}
 
+# Checkout normal habilitado por padrão APENAS para testes LOCAIS.
+# Render usa application-render.properties: false por padrão até homologação.
+chama.checkout.enabled=${CHAMA_CHECKOUT_ENABLED:true}
+
 # Segurança: endpoints sem pagamento da versão antiga desativados por padrão.
 chama.legacy-test-checkout-enabled=${CHAMA_LEGACY_TEST_CHECKOUT_ENABLED:false}
+
+# Checkout Pro Mercado Pago — credentials only in environment, not Git.
+chama.mp.access-token=${MP_ACCESS_TOKEN:}
+chama.mp.webhook-secret=${MP_WEBHOOK_SECRET:}
+chama.mp.base-url=${MP_BASE_URL:}
+chama.mp.sandbox=${MP_SANDBOX:true}
+chama.mp.collector-id=${MP_COLLECTOR_ID:}
+chama.mp.production-enabled=${MP_PRODUCTION_ENABLED:false}
