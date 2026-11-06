@@ -17,6 +17,12 @@ class MercadoPagoWebhookValidatorTest {
         mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8),"HmacSHA256"));
         return "ts="+ts+",v1="+HexFormat.of().formatHex(mac.doFinal(manifest.getBytes(StandardCharsets.UTF_8)));
     }
+    @Test void aceitaOrderAlfanumerica() throws Exception {
+        String id="ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9";
+        String ts=String.valueOf(Instant.now().toEpochMilli());
+        assertDoesNotThrow(() -> MercadoPagoWebhookValidator.validar(
+                signed(id.toLowerCase(),"request_orders",ts),"request_orders",id,secret));
+    }
     @Test void assinaturaValida() throws Exception {
         String ts=String.valueOf(Instant.now().toEpochMilli());
         assertDoesNotThrow(()->MercadoPagoWebhookValidator.validar(signed("123456","request_123",ts),"request_123","123456",secret));

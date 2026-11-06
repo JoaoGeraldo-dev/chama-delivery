@@ -15,7 +15,7 @@ public final class MercadoPagoWebhookValidator {
     private MercadoPagoWebhookValidator() {}
     public static void validar(String signature, String requestId, String dataId, String secret) {
         if (secret==null || secret.isBlank() || signature==null || requestId==null ||
-            dataId==null || !dataId.matches("[0-9]{1,30}")) negar();
+            dataId==null || !dataId.matches("[A-Za-z0-9_-]{1,100}")) negar();
         String ts=null, hash=null;
         for (String part:signature.split(",")) {
             String[] pair=part.trim().split("=",2);

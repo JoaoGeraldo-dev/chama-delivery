@@ -1,12 +1,11 @@
-# Chama Delivery
+# Chama Delivery — projeto completo
 
-Projeto Java + Spring Boot + MySQL de adega 100% delivery com interface cliente e primeira versão do painel ADMIN.
+**Para testar localmente sem tocar no Aiven, comece por
+`COMECE_AQUI_TESTE_LOCAL_CORRIGIDO.md`**.
 
-**Versão de validação V09.6.3 — não receber pedidos ou pagamentos reais antes de homologar.**
+No Windows, clique `CONFIGURAR-TESTE-LOCAL.cmd` uma unica vez para cadastrar
+a senha LOCAL do MySQL e gerar automaticamente o segredo JWT. Depois execute
+`INICIAR-TESTE-LOCAL.cmd` ou inicie pelo IntelliJ.
 
-Comece por **`LEIA_PRIMEIRO_V09_6_3_CANDIDATO.md`**: explica testes locais, CI com MySQL descartável, publicação pela branch `validacao-v0963` e os bloqueadores comerciais.
-
-
-## Integração Mercado Pago V09.6 (homologação)
-
-A integração do Checkout Pro está implementada **em código**, mas não foi homologada em contas reais e está desabilitada no Render por padrão. Leia `MERCADO_PAGO_V09_6_GUIA.md` e `TESTAR_V09_6_MERCADO_PAGO.md` antes de publicar. Não inclua `MP_ACCESS_TOKEN` ou `MP_WEBHOOK_SECRET` no GitHub.
+Esta versao inclui Financeiro no ADM e a migracao em andamento para Mercado Pago
+Checkout Pro / Orders. O checkout permanece desativado ate a homologacao.

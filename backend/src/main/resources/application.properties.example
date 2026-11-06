@@ -2,7 +2,7 @@
 # Copie só se você realmente precisar criar application.properties (que não deve ir para Git).
 spring.application.name=backend
 server.port=8081
-spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/chama_delivery}
+spring.datasource.url=${DB_URL:jdbc:mysql://localhost:3306/chama_delivery_teste}
 spring.datasource.username=${DB_USER:root}
 spring.datasource.password=${DB_PASSWORD}
 # Somente para desenvolvimento local. Em produção, utilizar migrações versionadas.
@@ -17,7 +17,7 @@ chama.asaas.webhook-token=${ASAAS_WEBHOOK_TOKEN:}
 
 # Checkout normal habilitado por padrão APENAS para testes LOCAIS.
 # Render usa application-render.properties: false por padrão até homologação.
-chama.checkout.enabled=${CHAMA_CHECKOUT_ENABLED:true}
+chama.checkout.enabled=${CHAMA_CHECKOUT_ENABLED:false}
 
 # Segurança: endpoints sem pagamento da versão antiga desativados por padrão.
 chama.legacy-test-checkout-enabled=${CHAMA_LEGACY_TEST_CHECKOUT_ENABLED:false}

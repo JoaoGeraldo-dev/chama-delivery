@@ -148,6 +148,7 @@ public class PedidoService {
             ItemPedido item = new ItemPedido();
             item.setPedido(pedido); item.setProduto(produto);
             item.setQuantidade(quantidade); item.setPrecoUnitario(produto.getPreco());
+            item.setCustoUnitario(produto.getCustoUnitario());
             itens.add(item);
             total = total.add(produto.getPreco().multiply(BigDecimal.valueOf(quantidade)));
             produto.setEstoque(produto.getEstoque() - quantidade);

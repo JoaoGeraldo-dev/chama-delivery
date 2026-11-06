@@ -34,4 +34,8 @@ public class ItemPedido {
     @Column(nullable = false)
     private BigDecimal precoUnitario;
 
+    /** Fotografia do custo no momento da venda, nulo em pedidos anteriores. */
+    @Column(name="custo_unitario", precision=14, scale=2)
+    private BigDecimal custoUnitario;
+
 }

@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 
 @Entity
 @Table(name = "produtos")
@@ -28,6 +29,11 @@ public class Produto {
 
     @Column(nullable = false)
     private Integer estoque;
+
+    /** Custo medio estimado, visivel somente no endpoint financeiro ADMIN. */
+    @JsonIgnore
+    @Column(name = "custo_unitario", precision = 14, scale = 2)
+    private BigDecimal custoUnitario;
 
     @Column(length = 500)
     private String imagemUrl;

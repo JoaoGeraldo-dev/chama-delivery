@@ -14,6 +14,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Map;
 
+/** Cliente HTTP do Mercado Pago. NUNCA envia Access Token para o frontend. */
 @Service
 public class MercadoPagoApi {
     private static final String BASE = "https://api.mercadopago.com";
@@ -33,59 +34,93 @@ public class MercadoPagoApi {
                           @Value("${chama.mp.sandbox:true}") boolean sandbox,
                           @Value("${chama.mp.collector-id:}") String collectorId,
                           @Value("${chama.mp.production-enabled:false}") boolean productionEnabled) {
-        this.mapper=mapper; this.accessToken=accessToken; this.baseUrl=baseUrl;
-        this.webhookSecret=webhookSecret; this.sandbox=sandbox; this.collectorId=collectorId;
-        this.productionEnabled=productionEnabled;
+        this.mapper = mapper;
+        this.accessToken = accessToken.strip();
+        this.baseUrl = baseUrl.strip();
+        this.webhookSecret = webhookSecret.strip();
+        this.sandbox = sandbox;
+        this.collectorId = collectorId.strip();
+        this.productionEnabled = productionEnabled;
     }
+
     public boolean configurado() {
-        return !accessToken.isBlank() && !webhookSecret.isBlank() &&
-                baseUrl.startsWith("https://") && !baseUrl.endsWith("/") &&
-                (sandbox || (productionEnabled && !collectorId.isBlank()));
+        try {
+            URI uri = URI.create(baseUrl);
+            return !accessToken.isBlank()
+                    && "https".equalsIgnoreCase(uri.getScheme())
+                    && uri.getHost() != null
+                    && uri.getUserInfo() == null && uri.getQuery() == null && uri.getFragment() == null
+                    && (uri.getPort() == -1 || uri.getPort() == 443)
+                    && !baseUrl.endsWith("/")
+                    && (sandbox || (productionEnabled && !collectorId.isBlank() && !webhookSecret.isBlank()));
+        } catch (Exception ex) { return false; }
     }
     public String urlPublica() { return baseUrl; }
     public boolean sandbox() { return sandbox; }
     public String webhookSecret() { return webhookSecret; }
     public String collectorId() { return collectorId; }
 
-    public JsonNode criarPreferencia(Map<String,Object> payload, String idempotencyKey) {
-        return chamar("POST", "/checkout/preferences", payload, idempotencyKey);
+    public JsonNode criarOrder(Map<String, Object> payload, String idempotencyKey) {
+        return chamar("POST", "/v1/orders", payload, idempotencyKey);
     }
+
+    public JsonNode consultarOrder(String orderId) {
+        validarOrderId(orderId);
+        return chamar("GET", "/v1/orders/" + orderId, null, null);
+    }
+
+    public JsonNode reembolsarOrder(String orderId, String idempotencyKey) {
+        validarOrderId(orderId);
+        return chamar("POST", "/v1/orders/" + orderId + "/refund", Map.of(), idempotencyKey);
+    }
+
+    public static void validarOrderId(String orderId) {
+        if (orderId == null || !orderId.matches("[A-Za-z0-9_-]{1,100}"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "ID da order inválido");
+    }
+
+    // Compatibilidade com pedidos do Checkout Pro/Preferences anteriores à migração.
     public JsonNode consultarPagamento(String paymentId) {
-        if (paymentId==null || !paymentId.matches("[0-9]{1,30}"))
+        if (paymentId == null || !paymentId.matches("[0-9]{1,30}"))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Identificador de pagamento inválido");
-        return chamar("GET", "/v1/payments/"+paymentId, null, null);
+        return chamar("GET", "/v1/payments/" + paymentId, null, null);
     }
     public JsonNode pesquisarPorPedido(Long pedidoId) {
-        if (pedidoId==null || pedidoId<1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Pedido inválido");
-        return chamar("GET", "/v1/payments/search?external_reference=CHAMA-MP-"+pedidoId+"&limit=20",null,null);
+        if (pedidoId == null || pedidoId < 1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Pedido inválido");
+        return chamar("GET", "/v1/payments/search?external_reference=CHAMA-MP-" + pedidoId + "&limit=20", null, null);
     }
-    public JsonNode reembolsar(String paymentId, String idempotencyKey) {
-        if (paymentId==null || !paymentId.matches("[0-9]{1,30}"))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Pagamento não identificado");
-        return chamar("POST", "/v1/payments/"+paymentId+"/refunds", Map.of(), idempotencyKey);
+    public JsonNode reembolsarPagamentoLegado(String paymentId, String idempotencyKey) {
+        if (paymentId == null || !paymentId.matches("[0-9]{1,30}"))
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Pagamento não identificado");
+        return chamar("POST", "/v1/payments/" + paymentId + "/refunds", Map.of(), idempotencyKey);
     }
+
     private JsonNode chamar(String metodo, String path, Object payload, String key) {
-        if (!configurado()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
-                "Mercado Pago ainda não configurado");
+        if (!configurado())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Mercado Pago ainda não configurado");
         try {
-            HttpRequest.Builder b = HttpRequest.newBuilder(URI.create(BASE+path))
+            HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(BASE + path))
                     .timeout(Duration.ofSeconds(18))
                     .header("Authorization", "Bearer " + accessToken)
                     .header("Accept", "application/json");
-            if (key != null) b.header("X-Idempotency-Key", key);
-            if ("POST".equals(metodo)) b.header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)));
-            else b.GET();
-            HttpResponse<String> r=http.send(b.build(),HttpResponse.BodyHandlers.ofString());
-            if (r.statusCode()<200 || r.statusCode()>=300)
+            if (key != null) request.header("X-Idempotency-Key", key);
+            if ("POST".equals(metodo)) {
+                request.header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)));
+            } else request.GET();
+            HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() < 200 || response.statusCode() >= 300)
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Mercado Pago recusou a operação (HTTP " + r.statusCode() + ")");
-            return mapper.readTree(r.body());
-        } catch (ResponseStatusException e) { throw e; }
-        catch (Exception e) {
-            // NÃO incluir payloads ou credenciais em logs/exceções.
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                    "Não foi possível comunicar com o Mercado Pago");
+                        "Mercado Pago recusou a operação (HTTP " + response.statusCode() + ")");
+            return mapper.readTree(response.body());
+        } catch (ResponseStatusException ex) { throw ex; }
+        catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Comunicação com Mercado Pago interrompida");
+        } catch (Exception ex) {
+            // Não expor corpos, credenciais nem dados pessoais em logs/respostas.
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Não foi possível comunicar com o Mercado Pago");
         }
     }
 }

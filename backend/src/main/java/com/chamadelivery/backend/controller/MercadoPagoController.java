@@ -12,40 +12,47 @@ import java.util.Map;
 @RestController
 public class MercadoPagoController {
     private final MercadoPagoService service;
-    public MercadoPagoController(MercadoPagoService service) {this.service=service;}
+    public MercadoPagoController(MercadoPagoService service) { this.service = service; }
 
     @PostMapping("/pedidos/checkout-mercadopago")
     public Map<String,Object> criar(@Valid @RequestBody CheckoutPagamentoDTO checkout,
-                                     Authentication authentication) {
-        return service.checkout(authentication.getName(),checkout);
+                                    Authentication authentication) {
+        return service.checkout(authentication.getName(), checkout);
     }
     @GetMapping("/pedidos/{id}/mercadopago")
     public Map<String,Object> retomar(@PathVariable Long id, Authentication authentication) {
-        return service.retomar(id,authentication.getName());
+        return service.retomar(id, authentication.getName());
     }
     @PostMapping("/pedidos/{id}/mercadopago/consultar")
     public Map<String,String> consultar(@PathVariable Long id, Authentication authentication) {
-        return service.consultar(id,authentication.getName(),false);
+        return service.consultar(id, authentication.getName(), false);
     }
     @PostMapping("/admin/pedidos/{id}/mercadopago/consultar")
     public Map<String,String> consultarAdmin(@PathVariable Long id, Authentication authentication) {
-        return service.consultar(id,authentication.getName(),true);
+        return service.consultar(id, authentication.getName(), true);
     }
+
     @PostMapping("/webhooks/mercadopago")
     public Map<String,String> evento(
-             @RequestHeader(value="x-signature", required=false) String signature,
-             @RequestHeader(value="x-request-id", required=false) String requestId,
-             @RequestParam(value="data.id", required=false) String dataId,
-             @RequestBody(required=false) Map<String,Object> body) {
-        // Somente evento pagamento, id da query autenticado pela assinatura; body não autentica sozinho.
-        if (body==null || !"payment".equals(body.get("type")) || dataId==null)
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Notificação inválida");
-        Object raw=body.get("data");
+            @RequestHeader(value="x-signature", required=false) String signature,
+            @RequestHeader(value="x-request-id", required=false) String requestId,
+            @RequestParam(value="data.id", required=false) String dataId,
+            @RequestParam(value="type", required=false) String queryType,
+            @RequestBody(required=false) Map<String,Object> body) {
+        if (body == null || dataId == null)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Notificação inválida");
+        Object type = body.get("type");
+        if (!("order".equals(type) || "payment".equals(type)) ||
+                (queryType != null && !queryType.equals(type)))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Tipo de notificação inválido");
+        Object raw = body.get("data");
         if (!(raw instanceof Map<?,?> data) || !dataId.equals(String.valueOf(data.get("id"))))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Notificação inconsistente");
-        service.receberWebhook(signature,requestId,dataId);
-        return Map.of("status","ok");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Notificação inconsistente");
+        // Signature da query é verificada antes de GET autenticado na API do Mercado Pago.
+        service.receberWebhook((String)type, signature, requestId, dataId);
+        return Map.of("status", "ok");
     }
+
     @PostMapping("/admin/pedidos/{id}/reembolso-mercadopago")
     public Map<String,String> reembolsar(@PathVariable Long id) {
         return service.reembolsar(id);
