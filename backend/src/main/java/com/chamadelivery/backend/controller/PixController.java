@@ -24,7 +24,8 @@ public class PixController {
     public Map<String,Boolean> configuracao() {
         return Map.of("pixSandboxHabilitado",pix.sandboxHabilitado(),
                 "checkoutHabilitado",checkoutHabilitado,
-                "mercadoPagoHabilitado",mp.disponivel());
+                "mercadoPagoHabilitado",mp.disponivel(),
+                "mercadoPagoTeste",mp.emTeste());
     }
     @PostMapping("/pedidos/{id}/pix")
     public PixResponseDTO iniciar(@PathVariable Long id, @Valid @RequestBody PixRequestDTO body,

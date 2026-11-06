@@ -18,6 +18,7 @@ class MercadoPagoOrdersTest {
     private MercadoPagoApi api;
     private PedidoRepository repo;
     private MercadoPagoService service;
+    private PedidoService pedidoService;
     private Pedido pedido;
     private final JsonMapper json = new JsonMapper();
     private static final String ID = "ORDTST01KS5AJ6HTK2HRQ3XJ3C2JCKP9";
@@ -27,7 +28,8 @@ class MercadoPagoOrdersTest {
         repo = mock(PedidoRepository.class);
         when(api.sandbox()).thenReturn(true);
         when(api.collectorId()).thenReturn("");
-        service = new MercadoPagoService(api, mock(PedidoService.class), repo, mock(UsuarioRepository.class), true);
+        pedidoService = mock(PedidoService.class);
+        service = new MercadoPagoService(api, pedidoService, repo, mock(UsuarioRepository.class), true);
         pedido = new Pedido();
         pedido.setId(7L);
         pedido.setTotal(new BigDecimal("42.90"));
@@ -87,6 +89,29 @@ class MercadoPagoOrdersTest {
         pedido.setMpPreferenciaId("ORDTST01OUTRAORDER");
         conciliar(ID, ID, "42.90", "42.90", "processed", "accredited", "BRL", "CHAMA-MP-7");
         assertEquals(StatusPagamento.AGUARDANDO_MP, pedido.getStatusPagamento());
+    }
+    @Test void orderExpiradaDevolveEstoquePeloCancelamentoDoPedido() throws Exception {
+        conciliar(ID, ID, "42.90", "0.00", "canceled", "expired", "BRL", "CHAMA-MP-7");
+        verify(pedidoService).atualizarStatus(7L, PedidoStatus.CANCELADO);
+    }
+    @Test void orderComPagamentoRecusadoCancelaReserva() throws Exception {
+        conciliar(ID, ID, "42.90", "0.00", "failed", "rejected_by_issuer", "BRL", "CHAMA-MP-7");
+        verify(pedidoService).atualizarStatus(7L, PedidoStatus.CANCELADO);
+    }
+    @Test void naoCancelaUmaVendaQueJaFoiPaga() throws Exception {
+        pedido.setStatusPagamento(StatusPagamento.PAGO);
+        conciliar(ID, ID, "42.90", "42.90", "failed", "failed", "BRL", "CHAMA-MP-7");
+        verify(pedidoService, never()).atualizarStatus(anyLong(), any());
+        assertEquals(StatusPagamento.PAGO, pedido.getStatusPagamento());
+    }
+    @Test void contestacaoTiraPedidoDoEstadoPago() throws Exception {
+        pedido.setStatusPagamento(StatusPagamento.PAGO);
+        conciliar(ID, ID, "42.90", "42.90", "charged_back", "in_process", "BRL", "CHAMA-MP-7");
+        assertEquals(StatusPagamento.REEMBOLSO_PENDENTE, pedido.getStatusPagamento());
+    }
+    @Test void cancelamentoComValorDivergenteNaoDevolveEstoque() throws Exception {
+        conciliar(ID, ID, "3.00", "0.00", "canceled", "expired", "BRL", "CHAMA-MP-7");
+        verify(pedidoService, never()).atualizarStatus(anyLong(), any());
     }
     @Test void refundExigeConfirmacaoDoProvedor() throws Exception {
         pedido.setStatus(PedidoStatus.CANCELADO);

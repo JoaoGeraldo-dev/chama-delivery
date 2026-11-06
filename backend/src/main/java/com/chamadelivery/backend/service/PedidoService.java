@@ -227,7 +227,9 @@ public class PedidoService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Transição de status inválida");
         }
         if (destino == PedidoStatus.CANCELADO && pedido.getStatusPagamento() != null) {
-            pedido.setStatusPagamento(pedido.getStatusPagamento() == StatusPagamento.PAGO
+            pedido.setStatusPagamento(
+                    pedido.getStatusPagamento() == StatusPagamento.PAGO ||
+                    pedido.getStatusPagamento() == StatusPagamento.REEMBOLSO_PENDENTE
                     ? StatusPagamento.REEMBOLSO_PENDENTE : StatusPagamento.CANCELADO);
         }
         pedido.setStatus(destino);

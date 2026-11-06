@@ -11,6 +11,7 @@ import com.chamadelivery.backend.model.PedidoStatus;
 import com.chamadelivery.backend.model.StatusPagamento;
 import java.time.LocalDateTime;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 public interface PedidoRepository extends JpaRepository<Pedido, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from Pedido p where p.asaasPagamentoId=:id")
@@ -19,6 +20,13 @@ public interface PedidoRepository extends JpaRepository<Pedido, Long> {
     @Query("select p from Pedido p where p.mpPagamentoId = :id")
     Optional<Pedido> findByMpPagamentoIdForUpdate(@Param("id") String id);
     Optional<Pedido> findByUsuarioIdAndCheckoutToken(Long usuarioId, String checkoutToken);
+    // Limite explícito de consultas remotas durante cada rodada de reconciliação.
+    @Query("select p.id from Pedido p where p.formaPagamento = :forma " +
+           "and p.statusPagamento in :status and p.mpPreferenciaId like 'ORD%' " +
+           "order by p.dataCriacao asc")
+    List<Long> listarOrdersPendentes(@Param("forma") com.chamadelivery.backend.model.FormaPagamento forma,
+                                      @Param("status") List<StatusPagamento> status,
+                                      Pageable limite);
     @EntityGraph(attributePaths = {"itens", "itens.produto", "usuario"})
     List<Pedido> findByUsuarioIdOrderByDataCriacaoDesc(Long usuarioId);
     @EntityGraph(attributePaths = {"itens", "itens.produto", "usuario"})

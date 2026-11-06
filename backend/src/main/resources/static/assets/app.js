@@ -1,4 +1,4 @@
-/* Chama Delivery V09.6 — checkout Mercado Pago em homologação. */
+/* Chama Delivery — checkout Mercado Pago via Orders API. */
 'use strict';
 (() => {
   const $ = id => document.getElementById(id);
@@ -67,7 +67,7 @@
   const categoryIcon = {'Todas':'▦','Cervejas':'♧','Destilados':'◧','Vinhos':'♢','Energéticos':'ϟ','Refrigerantes':'▣','Combos':'▤','Águas':'◈','Sucos':'◈'};
   const state = {
     products: [], demo: true, category: 'Todas', search: '',
-    checkoutToken:null, pixSandbox:false, mpEnabled:false, checkoutEnabled:true, pixPedidoId:null, pixCpfTemp:null, cart: {}, auth: null, ageStatus: null, authMode: 'login', pendingCheckout: false, pendingAddress: false, addresses: [], selectedAddressId: null, quote: null
+    checkoutToken:null, pixSandbox:false, mpEnabled:false, mpSandbox:false, checkoutEnabled:true, pixPedidoId:null, pixCpfTemp:null, cart: {}, auth: null, ageStatus: null, authMode: 'login', pendingCheckout: false, pendingAddress: false, addresses: [], selectedAddressId: null, quote: null
   };
   // Carrinho é persistido no navegador; credenciais e JWT nunca vão para localStorage.
   try { state.cart = JSON.parse(localStorage.getItem('chama.cart.v1') || '{}') || {}; } catch { state.cart = {}; }
@@ -557,8 +557,9 @@
       const config=await jsonFetch('/pagamentos/configuracao');
       state.pixSandbox=!!config.pixSandboxHabilitado;
       state.mpEnabled=!!config.mercadoPagoHabilitado;
+      state.mpSandbox=!!config.mercadoPagoTeste;
       state.checkoutEnabled=config.checkoutHabilitado!==false;
-    } catch {state.pixSandbox=false;state.mpEnabled=false;state.checkoutEnabled=false;}
+    } catch {state.pixSandbox=false;state.mpEnabled=false;state.mpSandbox=false;state.checkoutEnabled=false;}
     renderCart();renderSidebar();
     const radio=document.querySelector('input[name="formaPagamento"][value="PIX"]');
     radio.disabled=!state.pixSandbox;
@@ -789,7 +790,7 @@
     if (formaPagamento==='MERCADO_PAGO' && !state.mpEnabled) {
       $('addressError').textContent='Mercado Pago indisponível neste momento.';return;
     }
-    if (!window.confirm('Criar pedido de HOMOLOGAÇÃO? Forma de pagamento: '+paymentLabels[formaPagamento]+'. O estoque será reservado. Se escolher Mercado Pago, você será redirecionado para o checkout seguro.')) return;
+    if (!window.confirm('Confirmar pedido? Forma de pagamento: '+paymentLabels[formaPagamento]+'. O estoque será reservado. Se escolher Mercado Pago, você será redirecionado para o checkout seguro'+(state.mpSandbox?' de testes':'')+'.')) return;
     $('confirmCheckout').disabled=true;
     state.checkoutToken ||= sessionStore.get('chama.checkout.v096') || newCheckoutId();
     sessionStore.set('chama.checkout.v096',state.checkoutToken);

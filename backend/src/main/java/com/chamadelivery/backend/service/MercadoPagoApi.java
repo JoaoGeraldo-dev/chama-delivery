@@ -46,13 +46,18 @@ public class MercadoPagoApi {
     public boolean configurado() {
         try {
             URI uri = URI.create(baseUrl);
-            return !accessToken.isBlank()
+            String host = uri.getHost();
+            return !accessToken.isBlank() && !webhookSecret.isBlank()
                     && "https".equalsIgnoreCase(uri.getScheme())
-                    && uri.getHost() != null
+                    && host != null && host.contains(".")
+                    && !host.equalsIgnoreCase("localhost")
+                    && !host.endsWith(".localhost")
+                    && !host.matches("[0-9.]+")
                     && uri.getUserInfo() == null && uri.getQuery() == null && uri.getFragment() == null
                     && (uri.getPort() == -1 || uri.getPort() == 443)
+                    && (uri.getPath() == null || uri.getPath().isEmpty())
                     && !baseUrl.endsWith("/")
-                    && (sandbox || (productionEnabled && !collectorId.isBlank() && !webhookSecret.isBlank()));
+                    && (sandbox || (productionEnabled && !collectorId.isBlank()));
         } catch (Exception ex) { return false; }
     }
     public String urlPublica() { return baseUrl; }
@@ -67,6 +72,11 @@ public class MercadoPagoApi {
     public JsonNode consultarOrder(String orderId) {
         validarOrderId(orderId);
         return chamar("GET", "/v1/orders/" + orderId, null, null);
+    }
+
+    public JsonNode cancelarOrder(String orderId, String idempotencyKey) {
+        validarOrderId(orderId);
+        return chamar("POST", "/v1/orders/" + orderId + "/cancel", Map.of(), idempotencyKey);
     }
 
     public JsonNode reembolsarOrder(String orderId, String idempotencyKey) {

@@ -29,3 +29,7 @@ chama.mp.base-url=${MP_BASE_URL:}
 chama.mp.sandbox=${MP_SANDBOX:true}
 chama.mp.collector-id=${MP_COLLECTOR_ID:}
 chama.mp.production-enabled=${MP_PRODUCTION_ENABLED:false}
+
+# Opcional: atualiza status de orders pendentes caso webhooks falhem.
+chama.mp.reconciliacao-habilitada=${MP_RECONCILIACAO_HABILITADA:false}
+chama.mp.reconciliacao-intervalo-ms=${MP_RECONCILIACAO_INTERVALO_MS:300000}

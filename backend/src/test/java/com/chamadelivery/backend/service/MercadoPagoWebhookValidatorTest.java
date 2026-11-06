@@ -32,8 +32,13 @@ class MercadoPagoWebhookValidatorTest {
         String signature=signed("123456","request_123",ts);
         assertThrows(ResponseStatusException.class,()->MercadoPagoWebhookValidator.validar(signature,"request_123","55555",secret));
     }
-    @Test void naoAceitaAssinaturaAntiga() throws Exception {
+    @Test void aceitaReenvioLegitimoDepoisDe48Horas() throws Exception {
         String ts=String.valueOf(Instant.now().minusSeconds(48*3600).toEpochMilli());
+        String signature=signed("123456","request_123",ts);
+        assertDoesNotThrow(()->MercadoPagoWebhookValidator.validar(signature,"request_123","123456",secret));
+    }
+    @Test void naoAceitaAssinaturaAntiga() throws Exception {
+        String ts=String.valueOf(Instant.now().minusSeconds(8*24*3600).toEpochMilli());
         String signature=signed("123456","request_123",ts);
         assertThrows(ResponseStatusException.class,()->MercadoPagoWebhookValidator.validar(signature,"request_123","123456",secret));
     }

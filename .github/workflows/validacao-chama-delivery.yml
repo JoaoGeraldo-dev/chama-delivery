@@ -2,7 +2,7 @@ name: Validacao Chama Delivery (Java 21 + MySQL)
 
 on:
   push:
-    branches: ["main", "validacao-*"]
+    branches: ["main", "validacao-*", "feature/**"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:

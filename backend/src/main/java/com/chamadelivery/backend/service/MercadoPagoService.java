@@ -30,6 +30,11 @@ public class MercadoPagoService {
         this.checkoutEnabled=checkoutEnabled;
     }
     public boolean disponivel() {return checkoutEnabled && api.configurado();}
+    public boolean emTeste() {return api.sandbox();}
+    private static String chaveIdempotente(String operacao, Long pedidoId) {
+        return UUID.nameUUIDFromBytes(("chama:" + operacao + ":" + pedidoId)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
     static boolean orderNova(String id) {
         return id != null && id.matches("ORD[A-Za-z0-9_-]{1,97}");
     }
@@ -150,6 +155,20 @@ public class MercadoPagoService {
         return Map.of("status", p.getStatusPagamento().name());
     }
 
+    /** Conciliação interna periódica; não expõe um endpoint anônimo de consulta. */
+    @Transactional
+    public void conciliarPedidoPendente(Long pedidoId) {
+        Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElse(null);
+        if (pedido == null || pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO ||
+                pedido.getMpPreferenciaId() == null ||
+                (pedido.getStatusPagamento() != StatusPagamento.AGUARDANDO_MP &&
+                 pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE)) return;
+        if (orderNova(pedido.getMpPreferenciaId())) {
+            String id = pedido.getMpPreferenciaId();
+            aplicarOrderVerificada(api.consultarOrder(id), id);
+        }
+    }
+
     /** A origem do estado é SEMPRE GET autenticado; nunca o corpo/redirect do webhook. */
     @Transactional
     public void receberWebhook(String tipo, String assinatura, String requestId, String dataId) {
@@ -193,6 +212,24 @@ public class MercadoPagoService {
 
         String status = order.path("status").asText();
         String detalhe = order.path("status_detail").asText();
+        // Terminal sem cobrança: devolver o estoque uma única vez pelo fluxo oficial
+        // de cancelamento, somente quando a order verificada é a do próprio pedido.
+        // Nunca reabrir pedidos cancelados nem reverter pagamentos confirmados.
+        if (("canceled".equals(status) || "failed".equals(status)) &&
+                pedido.getStatusPagamento() == StatusPagamento.AGUARDANDO_MP) {
+            if (pedido.getStatus() != PedidoStatus.CANCELADO) {
+                pedidosService.atualizarStatus(pedidoId, PedidoStatus.CANCELADO);
+            }
+            return;
+        }
+        // Contestações não são vendas integralmente quitadas; preservar o pedido
+        // para auditoria, mas impedir avanço da entrega baseado em PAGO.
+        if ("charged_back".equals(status)) {
+            if (pedido.getStatusPagamento() == StatusPagamento.PAGO) {
+                pedido.setStatusPagamento(StatusPagamento.REEMBOLSO_PENDENTE);
+            }
+            return;
+        }
         if ("refunded".equals(status) && "refunded".equals(detalhe)) {
             // Reembolso total confirmado no provedor, ainda que a notificação se repita.
             pedido.setStatusPagamento(StatusPagamento.CANCELADO);
@@ -279,6 +316,62 @@ public class MercadoPagoService {
         }
     }
 
+    /**
+     * Antes de o ADMIN cancelar um pedido ainda não pago, encerra também a cobrança
+     * no provedor. Assim não devolvemos estoque deixando o checkout antigo pagável.
+     * Pedidos já pagos seguem o fluxo existente de cancelamento + reembolso.
+     */
+    @Transactional
+    public void prepararCancelamentoAdmin(Long pedidoId) {
+        Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        if (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO ||
+                pedido.getStatus() == PedidoStatus.CANCELADO ||
+                pedido.getStatusPagamento() == StatusPagamento.PAGO ||
+                pedido.getStatusPagamento() == StatusPagamento.REEMBOLSO_PENDENTE ||
+                pedido.getStatusPagamento() == StatusPagamento.CANCELADO) return;
+        if (pedido.getStatusPagamento() != StatusPagamento.AGUARDANDO_MP) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Estado de pagamento inválido");
+        }
+        String id = pedido.getMpPreferenciaId();
+        if (id == null) return; // Pedido sem cobrança remota.
+        if (!orderNova(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Pedido do checkout antigo: cancele a cobrança diretamente no provedor antes de prosseguir");
+        }
+        JsonNode order = api.consultarOrder(id);
+        if (!id.equals(order.path("id").asText()) ||
+                !("CHAMA-MP-" + pedidoId).equals(order.path("external_reference").asText())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Order do Mercado Pago não corresponde ao pedido");
+        }
+        if (!"BRL".equals(order.path("currency").asText()) ||
+                (api.collectorId() != null && !api.collectorId().isBlank() &&
+                 !api.collectorId().equals(order.path("user_id").asText()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Moeda ou vendedor da cobrança não correspondem ao pedido");
+        }
+        try {
+            if (new BigDecimal(order.path("total_amount").asText()).compareTo(pedido.getTotal()) != 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Valor da cobrança não corresponde ao pedido");
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Valor inválido na cobrança remota");
+        }
+        String status = order.path("status").asText();
+        if ("canceled".equals(status) || "failed".equals(status)) return;
+        if (!"created".equals(status) && !"action_required".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Pagamento pode estar em processamento. Consulte a order antes de cancelar");
+        }
+        JsonNode resposta = api.cancelarOrder(id, chaveIdempotente("cancelamento", pedidoId));
+        if (!id.equals(resposta.path("id").asText()) ||
+                !"canceled".equals(resposta.path("status").asText())) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "O Mercado Pago ainda não confirmou o cancelamento da cobrança");
+        }
+    }
+
     /** Reembolso total apenas após cancelamento explícito por ADMIN. */
     @Transactional
     public Map<String,String> reembolsar(Long pedidoId) {
@@ -293,7 +386,7 @@ public class MercadoPagoService {
 
         JsonNode resultado;
         if (orderNova(pedido.getMpPreferenciaId())) {
-            resultado = api.reembolsarOrder(pedido.getMpPreferenciaId(), "chama-order-refund-" + pedidoId);
+            resultado = api.reembolsarOrder(pedido.getMpPreferenciaId(), chaveIdempotente("reembolso-order", pedidoId));
             // A resposta deve confirmar reembolso TOTAL; processed ainda não comprova isso.
             if (pedido.getMpPreferenciaId().equals(resultado.path("id").asText()) &&
                     "refunded".equals(resultado.path("status").asText()) &&
@@ -304,7 +397,7 @@ public class MercadoPagoService {
         } else {
             if (pedido.getMpPagamentoId() == null)
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Pagamento antigo sem identificador");
-            resultado = api.reembolsarPagamentoLegado(pedido.getMpPagamentoId(), "chama-reembolso-" + pedidoId);
+            resultado = api.reembolsarPagamentoLegado(pedido.getMpPagamentoId(), chaveIdempotente("reembolso-legado", pedidoId));
             if ("approved".equals(resultado.path("status").asText()) ||
                     "refunded".equals(resultado.path("status").asText())) {
                 pedido.setStatusPagamento(StatusPagamento.CANCELADO);

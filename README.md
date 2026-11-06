@@ -1,3 +1,5 @@
+> **Lançamento Mercado Pago (Checkout Pro via Orders):** siga [MERCADO_PAGO_CHECKLIST_LANCAMENTO.md](MERCADO_PAGO_CHECKLIST_LANCAMENTO.md). Não ativar pagamentos reais antes da homologação no staging e de um backup do banco Aiven.
+
 # Chama Delivery — projeto completo
 
 **Para testar localmente sem tocar no Aiven, comece por
