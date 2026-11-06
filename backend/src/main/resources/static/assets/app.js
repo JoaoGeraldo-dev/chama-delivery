@@ -86,6 +86,7 @@
     $('deliveryLocation').textContent = 'Área de entrega a definir';
     $('addressList').textContent = '';
     $('ordersContent').textContent = '';
+    $('notificationsContent').textContent = '';
     $('shippingQuote').textContent = 'Selecione um endereço para calcular o frete.';
     $('addressError').textContent = '';
     $('addressForm').reset();
@@ -304,7 +305,7 @@
     if (quantity) state.cart[id] = quantity; else delete state.cart[id];
     saveCart(); renderCart();
   }
-  const overlays = ['cartDrawer','authModal','ordersModal','addressModal','pixModal','profileModal'];
+  const overlays = ['cartDrawer','authModal','ordersModal','notificationsModal','addressModal','pixModal','profileModal'];
   function closeOverlay() {
     overlays.forEach(id => $(id).hidden = true);
     $('backdrop').hidden = true;
@@ -332,6 +333,8 @@
     mobileOrders.lastChild.textContent = admin ? 'Painel ADMIN' : 'Pedidos';
     mobileOrders.title = navOrders.title;
     mobileOrders.setAttribute('aria-label', navOrders.title);
+    $('notificationsBtn').hidden = state.auth?.role !== 'CLIENTE';
+    $('mobileNotificationsBtn').hidden = state.auth?.role !== 'CLIENTE';
     $('accountLabel').textContent = state.auth ? state.auth.nome?.split(' ')[0] || 'Conta' : 'Entrar';
     $('accountBtn').title = state.auth ? 'Abrir meu perfil' : 'Entrar na conta';
     if (!state.auth) $('addressShortcutStatus').textContent = 'Entre ou cadastre-se para salvar um endereço e consultar o frete.';
@@ -428,6 +431,7 @@
     }
   }
   function sairDaConta() {
+    resetarAvisos();
     state.auth = null;
     state.ageStatus = null;
     sessionStore.remove('chama.auth.v1');
@@ -528,11 +532,81 @@
       limparDadosDeEnderecoDaSessao();
       sessionStore.set('chama.auth.v1',JSON.stringify(auth));
       state.ageStatus=null;
-      updateAccount(); closeOverlay(); await refreshAgeStatus(); void carregarFotoPerfil(); toast(`Olá, ${auth.nome || 'cliente'}!`);
+      updateAccount(); iniciarAvisos(); closeOverlay(); await refreshAgeStatus(); void carregarFotoPerfil(); toast(`Olá, ${auth.nome || 'cliente'}!`);
       if (returnToCheckout || returnToAddress) await openAddresses();
     } catch (error) {
       $('authError').textContent = error.status === 401 || error.status === 404 ? 'E-mail ou senha inválidos.' : `Não foi possível entrar: ${error.message}`;
     } finally { $('authSubmit').disabled = false; }
+  }
+  // Notificações pertencem ao usuário autenticado; nenhum dado é armazenado em localStorage.
+  let avisosTimer = null;
+  let avisosInicializados = false;
+  let ultimoAvisoId = 0;
+  function resetarAvisos() {
+    if (avisosTimer) clearInterval(avisosTimer);
+    avisosTimer = null;
+    avisosInicializados = false;
+    ultimoAvisoId = 0;
+    $('notificationsCount').hidden = true;
+    $('mobileNotificationsCount').hidden = true;
+    $('notificationsContent').textContent = '';
+  }
+  function iniciarAvisos() {
+    resetarAvisos();
+    if (state.demo || state.auth?.role !== 'CLIENTE') return;
+    void buscarAvisos(false);
+    avisosTimer = setInterval(() => {
+      if (!document.hidden && state.auth?.role === 'CLIENTE') void buscarAvisos(false);
+    }, 20000);
+  }
+  async function buscarAvisos(exibirLista) {
+    if (state.demo || state.auth?.role !== 'CLIENTE') return;
+    const token = state.auth.token;
+    try {
+      const avisos = await jsonFetch('/notificacoes', {headers:{Authorization:`Bearer ${token}`},cache:'no-store'});
+      if (state.auth?.token !== token) return;
+      const lista = Array.isArray(avisos) ? avisos : [];
+      const novos = lista.filter(a => Number(a.id) > ultimoAvisoId);
+      ultimoAvisoId = Math.max(ultimoAvisoId,...lista.map(a=>Number(a.id)||0));
+      if (avisosInicializados && novos.length) toast(novos[novos.length-1].titulo + ' — veja seus avisos.');
+      avisosInicializados = true;
+      const qtd=lista.filter(a=>!a.lida).length;
+      $('notificationsCount').textContent = qtd > 99 ? '99+' : String(qtd);
+      $('notificationsCount').hidden = qtd===0;
+      $('mobileNotificationsCount').textContent = qtd > 99 ? '99+' : String(qtd);
+      $('mobileNotificationsCount').hidden = qtd===0;
+      if (exibirLista || !$('notificationsModal').hidden) {
+        $('notificationsContent').innerHTML = lista.length ? lista.map(a => `
+          <article class="notification-item ${a.lida?'is-read':''}">
+            <strong>${safe(a.titulo)}</strong>
+            <p>${safe(a.mensagem)}</p>
+            <div class="notification-actions"><time>${safe((a.criadaEm||'').replace('T',' ').slice(0,16))}</time>
+            ${a.lida ? '<span>✓ Lida</span>' : `<button type="button" data-ler-aviso="${Number(a.id)}">Marcar como lida</button>`}
+            </div>
+          </article>`).join('') : '<p class="cart-empty">Você ainda não tem notificações.</p>';
+      }
+    } catch (error) {
+      if (exibirLista && state.auth?.token === token) {
+        $('notificationsContent').textContent = 'Não foi possível carregar as notificações. Tente novamente.';
+      }
+    }
+  }
+  async function abrirAvisos() {
+    if (!state.auth) {openAuth();return;}
+    if (state.auth.role !== 'CLIENTE') return;
+    openOverlay('notificationsModal');
+    $('notificationsContent').textContent='Carregando notificações...';
+    await buscarAvisos(true);
+  }
+  function progressoPedido(p) {
+    if (p.status==='CANCELADO') return '<p class="order-address">Pedido cancelado. Consulte a situação do pagamento acima.</p>';
+    const etapas = [
+      ['PENDENTE','Recebido'], ['CONFIRMADO','Confirmado'], ['EM_PREPARO','Em preparo'],
+      ['SAIU_PARA_ENTREGA','A caminho'], ['ENTREGUE','Entregue']
+    ];
+    const atual=etapas.findIndex(([status])=>status===p.status);
+    return `<div class="order-progress" aria-label="Acompanhamento do pedido">${etapas.map(([,legenda],i)=>
+      `<span class="order-progress-step ${i<=atual?'done':''}">${i<=atual?'✓ ':''}${legenda}</span>`).join('')}</div>`;
   }
   async function showOrders() {
     // Contas administrativas acessam o painel pelo mesmo lugar onde
@@ -545,7 +619,7 @@
     try {
       const orders = await jsonFetch('/pedidos', {headers:{Authorization:`Bearer ${loginDaConsulta}`},cache:'no-store'});
       if (state.auth?.token !== loginDaConsulta) return;
-      $('ordersContent').innerHTML = Array.isArray(orders) && orders.length ? orders.map(p => `<article class="order-card"><span class="order-status">${safe(p.status)}</span><h3>Pedido #${safe(p.id)}</h3><div class="order-meta">${safe((p.dataCriacao || '').replace('T',' ').slice(0,16))}</div><ul>${(p.itens || []).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)}</li>`).join('')}</ul><strong>${money(p.total)}</strong>${p.enderecoEntrega ? `<p class="order-address">Entrega: ${safe(p.enderecoEntrega)}<br>Subtotal ${money(p.subtotal)} · Frete ${money(p.frete)}</p>` : `<p class="order-address">Pedido antigo: sem endereço/frete</p>`}${p.formaPagamento?`<p class="order-address">${safe(paymentLabels[p.formaPagamento]||p.formaPagamento)} · ${safe(statusPayment[p.statusPagamento]||p.statusPagamento||'')}</p>`:''}${p.formaPagamento==='MERCADO_PAGO' && p.statusPagamento==='AGUARDANDO_MP' && p.status!=='CANCELADO'?`<button class="outline-btn" type="button" data-mp-repay="${safe(p.id)}">Retomar pagamento seguro</button>`:''}${p.formaPagamento==='MERCADO_PAGO'?`<button class="outline-btn" type="button" data-mp-consultar="${safe(p.id)}">Verificar pagamento</button>`:''}</article>`).join('') : '<p class="cart-empty">Você ainda não fez pedidos.</p>';
+      $('ordersContent').innerHTML = Array.isArray(orders) && orders.length ? orders.map(p => `<article class="order-card"><span class="order-status">${safe(p.status)}</span><h3>Pedido #${safe(p.id)}</h3><div class="order-meta">${safe((p.dataCriacao || '').replace('T',' ').slice(0,16))}</div><ul>${(p.itens || []).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)}</li>`).join('')}</ul><strong>${money(p.total)}</strong>${progressoPedido(p)}${p.enderecoEntrega ? `<p class="order-address">Entrega: ${safe(p.enderecoEntrega)}<br>Subtotal ${money(p.subtotal)} · Frete ${money(p.frete)}</p>` : `<p class="order-address">Pedido antigo: sem endereço/frete</p>`}${p.formaPagamento?`<p class="order-address">${safe(paymentLabels[p.formaPagamento]||p.formaPagamento)} · ${safe(statusPayment[p.statusPagamento]||p.statusPagamento||'')}</p>`:''}${p.formaPagamento==='MERCADO_PAGO' && p.statusPagamento==='AGUARDANDO_MP' && p.status!=='CANCELADO'?`<button class="outline-btn" type="button" data-mp-repay="${safe(p.id)}">Retomar pagamento seguro</button>`:''}${p.formaPagamento==='MERCADO_PAGO'?`<button class="outline-btn" type="button" data-mp-consultar="${safe(p.id)}">Verificar pagamento</button>`:''}</article>`).join('') : '<p class="cart-empty">Você ainda não fez pedidos.</p>';
     } catch (error) {
       if (state.auth?.token !== loginDaConsulta) return;
       $('ordersContent').textContent = error.status === 401 ? 'Sua sessão expirou. Faça login novamente.' : `Não foi possível carregar os pedidos: ${error.message}`;
@@ -910,6 +984,28 @@
         window.location.assign(data.checkoutUrl);
       } catch(e){toast('Não foi possível retomar o pagamento: '+e.message);btn.disabled=false;}
     });
+    $('notificationsBtn').addEventListener('click',abrirAvisos);
+    $('mobileNotificationsBtn').addEventListener('click',abrirAvisos);
+    $('notificationsContent').addEventListener('click',async (event) => {
+      const btn=event.target.closest('[data-ler-aviso]');
+      if (!btn || !state.auth) return;
+      btn.disabled=true;
+      try {
+        await jsonFetch(`/notificacoes/${Number(btn.dataset.lerAviso)}/lida`,
+            {method:'PATCH',headers:authorized()});
+        await buscarAvisos(true);
+      } catch { btn.disabled=false; toast('Não foi possível marcar como lida.'); }
+    });
+    $('notificationsReadAll').addEventListener('click',async () => {
+      if (!state.auth) return;
+      $('notificationsReadAll').disabled=true;
+      try {
+        await jsonFetch('/notificacoes/ler-todas',{method:'PATCH',headers:authorized()});
+        await buscarAvisos(true);
+      } catch { toast('Não foi possível marcar as notificações como lidas.'); }
+      finally {$('notificationsReadAll').disabled=false;}
+    });
+    document.addEventListener('visibilitychange',()=>{if (!document.hidden) void buscarAvisos(false);});
     $('ordersBtn').addEventListener('click',showOrders);
     $('mobileOrdersBtn').addEventListener('click',showOrders);
     $('accountBtn').addEventListener('click',abrirPerfil);
@@ -959,7 +1055,7 @@
       setTimeout(()=>toast(mensagem),250);
       window.history.replaceState({},'',location.pathname);
     }
-    loadProducts();loadPaymentConfig(); if(state.auth) void carregarFotoPerfil();
+    loadProducts();loadPaymentConfig(); if(state.auth) { void carregarFotoPerfil(); iniciarAvisos(); }
   }
   init();
 })();

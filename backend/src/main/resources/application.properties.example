@@ -33,3 +33,8 @@ chama.mp.production-enabled=${MP_PRODUCTION_ENABLED:false}
 # Opcional: atualiza status de orders pendentes caso webhooks falhem.
 chama.mp.reconciliacao-habilitada=${MP_RECONCILIACAO_HABILITADA:false}
 chama.mp.reconciliacao-intervalo-ms=${MP_RECONCILIACAO_INTERVALO_MS:300000}
+
+# E-mails transacionais (opcional - não inclua segredos neste arquivo)
+chama.notificacoes.email.enabled=${CHAMA_NOTIFICACOES_EMAIL_HABILITADO:false}
+chama.notificacoes.email.resend-api-key=${CHAMA_NOTIFICACOES_RESEND_API_KEY:}
+chama.notificacoes.email.remetente=${CHAMA_NOTIFICACOES_EMAIL_REMETENTE:}

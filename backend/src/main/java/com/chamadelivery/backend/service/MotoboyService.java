@@ -19,6 +19,9 @@ public class MotoboyService {
     private final PedidoRepository pedidos;
     private final PedidoService pedidoService;
     private final PasswordEncoder encoder;
+    private NotificacoesService notificacoes;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setNotificacoes(NotificacoesService notificacoes) { this.notificacoes = notificacoes; }
 
     public MotoboyService(UsuarioRepository usuarios, PedidoRepository pedidos,
                           PedidoService pedidoService, PasswordEncoder encoder) {
@@ -108,6 +111,13 @@ public class MotoboyService {
         p.setDataEntregaConfirmada(LocalDateTime.now());
         p.setStatus(PedidoStatus.ENTREGUE);
         pedidos.saveAndFlush(p);
+        if (notificacoes != null) {
+            if (p.getStatusPagamento() == StatusPagamento.PAGO &&
+                    (p.getFormaPagamento() == FormaPagamento.DINHEIRO ||
+                     p.getFormaPagamento() == FormaPagamento.CARTAO_ENTREGA))
+                notificacoes.registrar(p, TipoNotificacao.PAGAMENTO_APROVADO);
+            notificacoes.registrar(p, TipoNotificacao.ENTREGUE);
+        }
         return pedidoService.buscarPorId(id, email, true);
     }
 }

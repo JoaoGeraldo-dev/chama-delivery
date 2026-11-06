@@ -17,6 +17,13 @@ public class PedidoService {
     private final UsuarioRepository usuarios;
     private final EntregaService entregas;
     private final AsaasSandboxService asaas;
+    private NotificacoesService notificacoes;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setNotificacoes(NotificacoesService notificacoes) { this.notificacoes = notificacoes; }
+    private void avisar(Pedido p, TipoNotificacao tipo) {
+        if (notificacoes != null) notificacoes.registrar(p, tipo);
+    }
     public PedidoService(PedidoRepository pedidos, ProdutoRepository produtos, UsuarioRepository usuarios,
                          EntregaService entregas, AsaasSandboxService asaas) {
         this.pedidos = pedidos; this.produtos = produtos; this.usuarios = usuarios; this.entregas=entregas; this.asaas=asaas;
@@ -106,7 +113,9 @@ public class PedidoService {
         // O ADMIN deve confirmar o recebimento real na maquininha ou do dinheiro.
         pedido.setStatusPagamento(StatusPagamento.PAGO);
         pedido.setPagamentoEm(LocalDateTime.now());
-        return resposta(pedidos.saveAndFlush(pedido));
+        PedidoResponseDTO dto = resposta(pedidos.saveAndFlush(pedido));
+        avisar(pedido, TipoNotificacao.PAGAMENTO_APROVADO);
+        return dto;
     }
 
     private PedidoResponseDTO criarInterno(String email, PedidoRequestDTO dto, Long enderecoId) {
@@ -233,6 +242,15 @@ public class PedidoService {
                     ? StatusPagamento.REEMBOLSO_PENDENTE : StatusPagamento.CANCELADO);
         }
         pedido.setStatus(destino);
-        return resposta(pedidos.saveAndFlush(pedido));
+        PedidoResponseDTO dto = resposta(pedidos.saveAndFlush(pedido));
+        TipoNotificacao tipo = switch (destino) {
+            case CONFIRMADO -> TipoNotificacao.PEDIDO_CONFIRMADO;
+            case EM_PREPARO -> TipoNotificacao.EM_PREPARO;
+            case SAIU_PARA_ENTREGA -> TipoNotificacao.SAIU_PARA_ENTREGA;
+            case CANCELADO -> TipoNotificacao.CANCELADO;
+            default -> null;
+        };
+        if (tipo != null) avisar(pedido, tipo);
+        return dto;
     }
 }

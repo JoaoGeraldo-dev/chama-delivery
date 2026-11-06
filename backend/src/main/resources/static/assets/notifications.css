@@ -1,0 +1,28 @@
+/* Notificações de pedidos — Chama Delivery */
+.notification-trigger{position:relative}
+.notification-count{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;
+ padding:0 5px;background:#ed9e00;color:#090909;border-radius:999px;font-size:10px;font-weight:900;
+ position:absolute;top:0;right:0;border:1px solid #171717}
+.notification-intro{color:var(--text-secondary,#aaa);font-size:13px;margin:0 0 12px}
+#notificationsReadAll{margin-bottom:15px}
+.notification-item{background:rgba(255,181,30,.045);border:1px solid rgba(255,181,30,.21);
+ border-radius:12px;margin:9px 0;padding:12px 14px;display:grid;gap:5px}
+.notification-item.is-read{background:transparent;border-color:#3a3a3a;opacity:.8}
+.notification-item strong{font-size:14px}
+.notification-item p{font-size:13px;margin:0;color:var(--text-secondary,#bbb);line-height:1.5}
+.notification-item time{font-size:11px;color:var(--text-secondary,#aaa)}
+.notification-item .notification-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.notification-item button{background:transparent;border:1px solid #a97013;color:inherit;border-radius:8px;
+ font:inherit;font-size:12px;cursor:pointer;padding:5px 8px}
+.order-progress{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.order-progress-step{border:1px solid #454545;border-radius:8px;padding:5px 8px;font-size:11px;color:#a9a9a9}
+.order-progress-step.done{border-color:#99650a;background:rgba(240,165,13,.13);color:#ffc968}
+html[data-theme="light"] .notification-item.is-read{border-color:#dedede}
+html[data-theme="light"] .notification-item p,html[data-theme="light"] .notification-item time{color:#555}
+html[data-theme="light"] .order-progress-step{color:#555;border-color:#ddd}
+html[data-theme="light"] .order-progress-step.done{color:#835700}
+@media(max-width:680px){.notification-trigger .nav-label{display:none}.notification-count{top:0;right:0}}
+
+.mobile-notifications{position:relative}
+.mobile-notifications b{position:absolute;top:0;right:0;border-radius:12px;min-width:16px;padding:1px 3px;
+ background:#f7a913;color:#131313;font-size:10px}

@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="assets/theme.css?v=080">
   <link rel="stylesheet" href="assets/profile.css?v=092">
   <link rel="stylesheet" href="assets/search-suggestions.css?v=093">
+  <link rel="stylesheet" href="assets/notifications.css?v=101">
 </head>
 <body>
   <div id="notice" class="notice" role="status" aria-live="polite"></div>
@@ -30,6 +31,7 @@
           <span class="theme-symbol" aria-hidden="true">☀</span>
           <span class="theme-switch-track" aria-hidden="true"><span class="theme-switch-thumb"></span></span>
         </button>
+        <button id="notificationsBtn" class="nav-button notification-trigger" type="button" aria-label="Notificações" title="Notificações" hidden><span class="nav-icon" aria-hidden="true">🔔</span><span class="nav-label">Avisos</span><span id="notificationsCount" class="notification-count" hidden>0</span></button>
         <button id="ordersBtn" class="nav-button" type="button" title="Meus pedidos"><span class="nav-icon" aria-hidden="true">☷</span><span class="nav-label">Pedidos</span></button>
         <button id="accountBtn" class="nav-button" type="button"><span class="nav-icon" id="accountAvatarSlot" aria-hidden="true"><span id="accountAvatarFallback">♙</span><img id="accountAvatar" alt="" hidden></span><span id="accountLabel" class="nav-label">Entrar</span></button>
         <button id="cartBtn" class="cart-button" type="button" aria-label="Abrir carrinho"><span class="cart-icon" aria-hidden="true">♧</span><span class="cart-word">Carrinho</span><b id="cartCount" class="cart-count">0</b></button>
@@ -85,7 +87,7 @@
     <section class="mobile-combo" aria-label="Combos"><div><h2><em>COMBOS</em> PRA TODA OCASIÃO</h2><p>Reúna a galera e economize.</p><button id="mobileComboBtn" class="outline-btn" type="button">Ver combos →</button></div><span class="combo-bottles" aria-hidden="true">♧ ♧ ♧</span></section>
   </main>
   <footer class="footer"><div class="wrap footer-inner"><span>© Chama Delivery · Sistema de pedidos</span><span>Bebidas alcoólicas somente para maiores de 18 anos. Idade e identidade serão verificadas na entrega.</span></div></footer>
-  <nav class="mobile-nav" aria-label="Navegação"><a class="active" href="#inicio"><span>⌂</span>Início</a><a href="#catalogo"><span>▦</span>Categorias</a><button id="mobileCartBtn" type="button"><span>♧</span>Carrinho</button><button id="mobileOrdersBtn" type="button"><span>☷</span>Pedidos</button><button id="mobileAccountBtn" type="button"><span>♙</span>Conta</button></nav>
+  <nav class="mobile-nav" aria-label="Navegação"><a class="active" href="#inicio"><span>⌂</span>Início</a><a href="#catalogo"><span>▦</span>Categorias</a><button id="mobileCartBtn" type="button"><span>♧</span>Carrinho</button><button id="mobileNotificationsBtn" class="mobile-notifications" type="button" aria-label="Notificações" hidden><span>🔔</span>Avisos<b id="mobileNotificationsCount" hidden>0</b></button><button id="mobileOrdersBtn" type="button"><span>☷</span>Pedidos</button><button id="mobileAccountBtn" type="button"><span>♙</span>Conta</button></nav>
 
   <div id="backdrop" class="backdrop" hidden></div>
   <aside id="cartDrawer" class="drawer" role="dialog" aria-label="Meu carrinho" aria-modal="true" hidden>
@@ -157,8 +159,14 @@
     <button class="outline-btn" id="pixRefresh" type="button">Verificar pagamento</button>
     <p class="small-print">Pagamentos não são confirmados por prints/comprovantes: somente por evento autenticado do Asaas.</p>
   </section>
+  <section id="notificationsModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Notificações" hidden>
+    <div class="modal-head"><h2>🔔 Notificações</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div>
+    <p class="notification-intro">Acompanhe aqui a aprovação do pagamento e cada etapa da entrega.</p>
+    <button id="notificationsReadAll" class="outline-btn" type="button">Marcar todas como lidas</button>
+    <div id="notificationsContent" aria-live="polite"><p class="cart-empty">Carregando avisos...</p></div>
+  </section>
   <section id="ordersModal" class="modal orders-modal" role="dialog" aria-modal="true" aria-label="Meus pedidos" hidden><div class="modal-head"><h2>Meus pedidos</h2><button class="close-btn" data-close type="button" aria-label="Fechar">×</button></div><div id="ordersContent"></div></section>
   <section id="ageModal" class="age-overlay" role="dialog" aria-modal="true" aria-label="Confirmação de idade para pedido" hidden><div class="age-card"><div class="modal-head"><div><span class="section-kicker">FINALIZAÇÃO DE PEDIDO</span><h2>Confirme sua idade</h2></div><button id="closeAge" class="close-btn" type="button" aria-label="Fechar">×</button></div><p>Informe sua data de nascimento para continuar. Clientes menores de 18 anos podem comprar somente produtos sem álcool.</p><form id="ageForm"><label for="ageBirthInput">Data de nascimento</label><input type="date" id="ageBirthInput" required autocomplete="bday"><p id="ageError" class="form-error" role="alert"></p><button id="ageSubmit" class="primary-btn" type="submit">Salvar e continuar →</button></form><small>A data informada será validada. Para bebidas alcoólicas, idade e identidade deverão ser verificadas na entrega.</small></div></section>
-  <script src="assets/app.js?v=096" defer></script>
+  <script src="assets/app.js?v=101" defer></script>
 </body>
 </html>

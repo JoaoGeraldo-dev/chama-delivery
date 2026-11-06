@@ -22,6 +22,12 @@ public class MercadoPagoService {
     private final PedidoRepository pedidos;
     private final UsuarioRepository usuarios;
     private final boolean checkoutEnabled;
+    private NotificacoesService notificacoes;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setNotificacoes(NotificacoesService notificacoes) { this.notificacoes = notificacoes; }
+    private void avisar(Pedido p, TipoNotificacao tipo) {
+        if (notificacoes != null) notificacoes.registrar(p, tipo);
+    }
 
     public MercadoPagoService(MercadoPagoApi api, PedidoService pedidosService, PedidoRepository pedidos,
                              UsuarioRepository usuarios,
@@ -232,7 +238,10 @@ public class MercadoPagoService {
         }
         if ("refunded".equals(status) && "refunded".equals(detalhe)) {
             // Reembolso total confirmado no provedor, ainda que a notificação se repita.
-            pedido.setStatusPagamento(StatusPagamento.CANCELADO);
+            if (pedido.getStatusPagamento() != StatusPagamento.CANCELADO) {
+                pedido.setStatusPagamento(StatusPagamento.CANCELADO);
+                avisar(pedido, TipoNotificacao.PAGAMENTO_ESTORNADO);
+            }
             return;
         }
         if ("processed".equals(status) && "partially_refunded".equals(detalhe)) {
@@ -271,6 +280,7 @@ public class MercadoPagoService {
                 pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE) {
             pedido.setStatusPagamento(StatusPagamento.PAGO);
             pedido.setPagamentoEm(LocalDateTime.now());
+            avisar(pedido, TipoNotificacao.PAGAMENTO_APROVADO);
         }
     }
 
@@ -309,6 +319,7 @@ public class MercadoPagoService {
                     pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE) {
                 pedido.setStatusPagamento(StatusPagamento.PAGO);
                 pedido.setPagamentoEm(LocalDateTime.now());
+                avisar(pedido, TipoNotificacao.PAGAMENTO_APROVADO);
             }
         } else if (("refunded".equals(status) || "charged_back".equals(status)) &&
                 id.equals(pedido.getMpPagamentoId())) {
@@ -392,6 +403,7 @@ public class MercadoPagoService {
                     "refunded".equals(resultado.path("status").asText()) &&
                     "refunded".equals(resultado.path("status_detail").asText())) {
                 pedido.setStatusPagamento(StatusPagamento.CANCELADO);
+                avisar(pedido, TipoNotificacao.PAGAMENTO_ESTORNADO);
                 return Map.of("status", "REEMBOLSADO");
             }
         } else {
@@ -401,6 +413,7 @@ public class MercadoPagoService {
             if ("approved".equals(resultado.path("status").asText()) ||
                     "refunded".equals(resultado.path("status").asText())) {
                 pedido.setStatusPagamento(StatusPagamento.CANCELADO);
+                avisar(pedido, TipoNotificacao.PAGAMENTO_ESTORNADO);
                 return Map.of("status", "REEMBOLSADO");
             }
         }
