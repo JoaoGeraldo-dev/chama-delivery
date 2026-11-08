@@ -143,7 +143,8 @@ public class MercadoPagoService {
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
         if (!admin && !p.getUsuario().getEmail().equals(email))
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado");
-        if (p.getFormaPagamento() != FormaPagamento.MERCADO_PAGO || p.getMpPreferenciaId() == null)
+        if ((p.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+             p.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) || p.getMpPreferenciaId() == null)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Pedido sem cobrança Mercado Pago");
 
         if (orderNova(p.getMpPreferenciaId())) {
@@ -165,7 +166,8 @@ public class MercadoPagoService {
     @Transactional
     public void conciliarPedidoPendente(Long pedidoId) {
         Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElse(null);
-        if (pedido == null || pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO ||
+        if (pedido == null || (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+                pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) ||
                 pedido.getMpPreferenciaId() == null ||
                 (pedido.getStatusPagamento() != StatusPagamento.AGUARDANDO_MP &&
                  pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE)) return;
@@ -204,10 +206,22 @@ public class MercadoPagoService {
         if (pedido == null || pedido.getMpPreferenciaId() == null || pedido.getMpCheckoutUrl() == null)
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
                     "Pedido ainda não disponível para conciliação");
-        if (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO) return;
+        if (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+                pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) return;
         // NÃO aceitar uma order diferente, mesmo que indique o mesmo pedido na referência externa.
         if (!id.equals(pedido.getMpPreferenciaId())) return;
-        if (!"online".equals(order.path("type").asText()) || !"BRL".equals(order.path("currency").asText())) return;
+        if (!"online".equals(order.path("type").asText())) return;
+        // A resposta oficial da Orders API para Pix pode omitir currency; se vier,
+        // precisa ser BRL. Para cartão mantemos a checagem original estrita.
+        String moeda = order.path("currency").asText("");
+        if (pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO_PIX) {
+            if (!moeda.isEmpty() && !"BRL".equals(moeda)) return;
+            if (!"automatic".equals(order.path("processing_mode").asText())) return;
+            JsonNode pagamentosPix = order.path("transactions").path("payments");
+            if (!pagamentosPix.isArray() || pagamentosPix.size() != 1 ||
+                    !"pix".equals(pagamentosPix.get(0).path("payment_method").path("id").asText()) ||
+                    !"bank_transfer".equals(pagamentosPix.get(0).path("payment_method").path("type").asText())) return;
+        } else if (!"BRL".equals(moeda)) return;
         if (!api.collectorId().isBlank() && !api.collectorId().equals(order.path("user_id").asText())) return;
         if (!api.sandbox() && order.path("live_mode").isBoolean() && !order.path("live_mode").asBoolean(false)) return;
 
@@ -336,7 +350,8 @@ public class MercadoPagoService {
     public void prepararCancelamentoAdmin(Long pedidoId) {
         Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
-        if (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO ||
+        if ((pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+                pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) ||
                 pedido.getStatus() == PedidoStatus.CANCELADO ||
                 pedido.getStatusPagamento() == StatusPagamento.PAGO ||
                 pedido.getStatusPagamento() == StatusPagamento.REEMBOLSO_PENDENTE ||
@@ -388,7 +403,8 @@ public class MercadoPagoService {
     public Map<String,String> reembolsar(Long pedidoId) {
         Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
-        if (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO ||
+        if ((pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+             pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) ||
             pedido.getMpPreferenciaId() == null ||
             pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE ||
             pedido.getStatus() != PedidoStatus.CANCELADO)

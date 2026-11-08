@@ -18,6 +18,13 @@
       <label>Categoria<select id="productCategory" required><option value="">Carregando...</option></select></label>
       <label>Preço (R$)<input id="productPrice" type="number" step="0.01" min="0" max="9999999.99" required placeholder="7.99"></label>
       <label id="initialStockWrap">Estoque inicial<input id="productStock" type="number" min="0" max="100000000" step="1" value="0" required></label>
+      <fieldset class="combo-editor wide-field" id="comboEditor" hidden>
+        <legend>Montagem do combo (estoque automático)</legend>
+        <p>Selecione pelo menos duas bebidas diferentes. Cada venda desconta essas quantidades do estoque físico. O preço acima é o valor <strong>total de um combo</strong>.</p>
+        <div id="comboItems" class="combo-composition"></div>
+        <button type="button" class="secondary" id="addComboItem">+ Adicionar bebida ao combo</button>
+        <p class="combo-help">Para cadastrar combos, selecione a categoria <strong>Combos</strong> (crie-a abaixo, se necessário). O estoque de kits disponíveis será calculado automaticamente.</p>
+      </fieldset>
       <label class="wide-field">Descrição<input id="productDescription" maxlength="1500" placeholder="Tamanho, embalagem e detalhes"></label>
       <label>Possui álcool?<select id="productAlcohol" required><option value="true">Sim — produto alcoólico</option><option value="false">Não — sem álcool</option></select></label>
       <label class="active-field"><input id="productEnabled" type="checkbox" checked> Produto ativo na loja</label>
@@ -59,5 +66,5 @@
   <p class="zone-footnote">Versão de testes: as zonas determinam apenas o preço fixo por bairro/cidade/UF, não distância, rota nem tempo de entrega.</p>
 </section></section>
 </main><footer>Chama Delivery • Painel em desenvolvimento. Não utilize como sistema comercial sem homologação.</footer>
-<script src="assets/panel-theme.js?v=075" defer></script><script src="assets/admin.js?v=096" defer></script>
+<script src="assets/panel-theme.js?v=075" defer></script><script src="assets/admin.js?v=107" defer></script>
 </body></html>

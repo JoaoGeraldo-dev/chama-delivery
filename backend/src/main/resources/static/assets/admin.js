@@ -21,7 +21,7 @@
     if(!res.ok){const error=new Error(data?.detail||data?.message||`Erro HTTP ${res.status}`);error.status=res.status;throw error;}
     return data;
   }
-  const paymentLabels={DINHEIRO:'Dinheiro na entrega',CARTAO_ENTREGA:'Cartão na entrega',PIX:'Pix',MERCADO_PAGO:'Mercado Pago'};
+  const paymentLabels={DINHEIRO:'Dinheiro na entrega',CARTAO_ENTREGA:'Cartão na entrega',PIX:'Pix Asaas',MERCADO_PAGO:'Mercado Pago',MERCADO_PAGO_PIX:'Pix Mercado Pago (teste)'};
   const paymentStatuses={PENDENTE_NA_ENTREGA:'A receber',AGUARDANDO_PIX:'Aguardando Pix',AGUARDANDO_MP:'Aguardando Mercado Pago',PAGO:'Pago',REEMBOLSO_PENDENTE:'Reembolso pendente',CANCELADO:'Cancelado'};
   const nextStatus = s=>({PENDENTE:'CONFIRMADO',CONFIRMADO:'EM_PREPARO',EM_PREPARO:'SAIU_PARA_ENTREGA',SAIU_PARA_ENTREGA:'ENTREGUE'})[s]||null;
   function showOrders(list){
@@ -37,19 +37,19 @@
       const next=nextStatus(p.status);
       // Confirmação final deve ocorrer na tela do entregador (com verificação de maioridade para álcool).
       const cancellable=!['CANCELADO','ENTREGUE'].includes(p.status);
-      const waitingPix = ['PIX','MERCADO_PAGO'].includes(p.formaPagamento) && p.statusPagamento !== 'PAGO';
+      const waitingPix = ['PIX','MERCADO_PAGO','MERCADO_PAGO_PIX'].includes(p.formaPagamento) && p.statusPagamento !== 'PAGO';
       const assignable=['CONFIRMADO','EM_PREPARO'].includes(p.status) && !!p.enderecoEntrega && !waitingPix;
       const selectOptions=motoboys.map(m=>`<option value="${safe(m.id)}" ${Number(p.entregadorId)===Number(m.id)?'selected':''}>${safe(m.nome)}</option>`).join('');
       const assignment=assignable ? `<div class="assign-row"><label for="assign-${safe(p.id)}">Motoboy</label><select id="assign-${safe(p.id)}" data-driver-select="${safe(p.id)}"><option value="">Selecione...</option>${selectOptions}</select><button class="secondary" data-assign="${safe(p.id)}" type="button">Atribuir</button></div>` : '';
       const needsPayment = ['DINHEIRO','CARTAO_ENTREGA'].includes(p.formaPagamento) &&
         p.statusPagamento==='PENDENTE_NA_ENTREGA' && p.status!=='CANCELADO';
-      const refundAction=p.formaPagamento==='MERCADO_PAGO' && p.status==='CANCELADO' &&
+      const refundAction=['MERCADO_PAGO','MERCADO_PAGO_PIX'].includes(p.formaPagamento) && p.status==='CANCELADO' &&
         p.statusPagamento==='REEMBOLSO_PENDENTE' ?
         `<button type="button" class="secondary" data-mp-refund="${safe(p.id)}">Solicitar reembolso integral MP</button>` : '';
-      const reconcileAction=p.formaPagamento==='MERCADO_PAGO' ?
+      const reconcileAction=['MERCADO_PAGO','MERCADO_PAGO_PIX'].includes(p.formaPagamento) ?
         `<button type="button" class="secondary" data-mp-verify="${safe(p.id)}">Verificar pagamento MP</button>` : '';
       const receiveAction= needsPayment ? `<button type="button" class="secondary" data-receive="${safe(p.id)}">Confirmar recebimento</button>` : '';
-      const paymentLabel=p.formaPagamento ? `<p><strong>Pagamento: ${safe(paymentLabels[p.formaPagamento]||p.formaPagamento)} — ${safe(paymentStatuses[p.statusPagamento]||p.statusPagamento||'')}</strong>${p.trocoPara!=null?` · Troco para ${money(p.trocoPara)}`:''}</p>` : '<p>Pagamento: pedido legado sem registro.</p>';
+      const paymentLabel=p.formaPagamento ? `<p><strong>Pagamento: ${safe(paymentLabels[p.formaPagamento]||p.formaPagamento)} — ${safe(p.formaPagamento==='MERCADO_PAGO_PIX'&&p.statusPagamento==='AGUARDANDO_MP'?'Aguardando Pix':paymentStatuses[p.statusPagamento]||p.statusPagamento||'')}</strong>${p.trocoPara!=null?` · Troco para ${money(p.trocoPara)}`:''}</p>` : '<p>Pagamento: pedido legado sem registro.</p>';
       const actionNext = !waitingPix && next && next!=='ENTREGUE' ? `<button data-id="${safe(p.id)}" data-status="${safe(next)}" type="button">Avançar para ${safe(next.replaceAll('_',' '))}</button>` : '';
       return `<article class="order"><div class="order-head"><div><h2>Pedido #${safe(p.id)}</h2><p>${safe((p.dataCriacao||'').replace('T',' ').slice(0,16))}</p></div><span class="status">${safe(p.status)}</span></div>
         <ul class="items">${(p.itens||[]).map(i=>`<li>${safe(i.quantidade)}× ${safe(i.produtoNome)} — ${money(i.precoUnitario)}</li>`).join('')}</ul>
@@ -189,11 +189,52 @@
     if(accepted){img.src=url;msg.textContent='Imagem vinculada ao produto.';}
     else msg.textContent='Se não houver foto, a loja exibirá uma ilustração.';
   }
+  function isComboCategory() {
+    return categoriesCache.some(c => String(c.id) === $('productCategory').value &&
+      String(c.nome || '').trim().toLocaleLowerCase('pt-BR') === 'combos');
+  }
+  function montarLinhaCombo(item={}) {
+    const row=document.createElement('div');row.className='combo-component-row';
+    const select=document.createElement('select');select.className='combo-part-select';
+    select.setAttribute('aria-label','Bebida componente do combo');select.required=true;
+    const op=document.createElement('option');op.value='';op.textContent='Selecione uma bebida';select.append(op);
+    for (const produto of productsCache.filter(p => p.ativo !== false && !p.combo)) {
+      const option=document.createElement('option');option.value=String(produto.id);
+      option.textContent=produto.nome;select.append(option);
+    }
+    select.value=String(item.produtoId||'');
+    const qtd=document.createElement('input');qtd.className='combo-part-quantity';qtd.type='number';
+    qtd.min='1';qtd.max='1000';qtd.step='1';qtd.required=true;qtd.value=String(item.quantidade||1);
+    qtd.setAttribute('aria-label','Quantidade da bebida no combo');
+    const remove=document.createElement('button');remove.type='button';remove.className='secondary';
+    remove.textContent='Remover';remove.addEventListener('click',()=>row.remove());
+    row.append(select,qtd,remove);$('comboItems').append(row);
+  }
+  function mostrarEditorCombo(itens) {
+    const combo = isComboCategory();
+    $('comboEditor').hidden=!combo;
+    $('initialStockWrap').hidden=combo || !!$('productForm').dataset.editId;
+    $('productStock').required=!combo && !$('productForm').dataset.editId;
+    if(combo && typeof itens !== 'undefined') {
+      $('comboItems').replaceChildren();
+      (itens?.length ? itens : [{},{},]).forEach(montarLinhaCombo);
+    } else if (combo && !$('comboItems').children.length) {
+      montarLinhaCombo();montarLinhaCombo();
+    }
+  }
+  $('productCategory').addEventListener('change',()=>mostrarEditorCombo());
+  $('addComboItem').addEventListener('click',()=>{
+    if($('comboItems').children.length>=30){productMessage('Máximo de 30 componentes.');return;}
+    montarLinhaCombo();
+  });
+
   function resetProductForm(){
     $('productForm').reset();$('productForm').dataset.editId='';
     $('productFormTitle').textContent='Cadastrar novo produto';
     $('productSave').textContent='Cadastrar produto';
+    $('comboItems').replaceChildren();
     $('initialStockWrap').hidden=false;$('productStock').required=true;
+    mostrarEditorCombo([]);
     $('productCancelEdit').hidden=true;$('productEnabled').checked=true;
     $('productImage').value='';$('productPhoto').value='';previewProductImage('');
     $('productEditor').open=true;
@@ -207,15 +248,16 @@
     $('productList').innerHTML=list.length?list.map(p=>{
       const img=typeof p.imagemUrl==='string' && (/^\/media\/produtos\/[a-f0-9-]{36}\.(png|jpg)$/i.test(p.imagemUrl)|| /^assets\/img\/[a-z0-9-]+\.svg$/i.test(p.imagemUrl)|| /^https:\/\/[a-z0-9./_?&=%+:#-]+$/i.test(p.imagemUrl)) ? `<img src="${safe(p.imagemUrl)}" alt="" loading="lazy">` : '<span aria-hidden="true">◈</span>';
       const disabled=p.ativo===false;
+      const ingredientes = p.combo ? `<p class="combo-ingredients">${(p.comboItens||[]).map(i=>`${safe(i.quantidade)}× ${safe(i.nome)}`).join(' · ')}</p>` : '';
       return `<article class="inventory-card ${disabled?'inactive':''}"><div class="inventory-thumb">${img}</div>
-        <div class="inventory-meta"><strong>${safe(p.nome)}</strong><span class="inventory-tag">${disabled?'Inativo':p.alcoolico===false?'Sem álcool':'18+'}</span>
-        <p>${safe(p.categoria?.nome||'Sem categoria')} · Estoque: <strong>${safe(p.estoque)}</strong></p><div class="inventory-price">${money(p.preco)}</div></div>
+        <div class="inventory-meta"><strong>${safe(p.nome)}</strong><span class="inventory-tag">${disabled?'Inativo':p.restritoMaioridade?'18+':'Sem álcool'}</span>
+        <p>${safe(p.categoria?.nome||'Sem categoria')} · ${p.combo?'Combos disponíveis':'Estoque'}: <strong>${safe(p.estoque)}</strong></p>${ingredientes}<div class="inventory-price">${money(p.preco)}</div></div>
         <div class="inventory-manage"><button type="button" class="secondary" data-product-edit="${safe(p.id)}">Editar</button>
           <button type="button" class="secondary" data-product-toggle="${safe(p.id)}">${disabled?'Reativar':'Desativar'}</button>
           <button type="button" class="secondary product-danger" data-product-delete="${safe(p.id)}" title="Só permite excluir produtos que nunca fizeram parte de pedidos">Excluir</button>
-          <label>Qtd. <input aria-label="Quantidade a ajustar: ${safe(p.nome)}" type="number" data-product-quantity="${safe(p.id)}" min="1" step="1" value="1"></label>
+          ${p.combo?'':`<label>Qtd. <input aria-label="Quantidade a ajustar: ${safe(p.nome)}" type="number" data-product-quantity="${safe(p.id)}" min="1" step="1" value="1"></label>
           <button type="button" class="secondary" data-product-stock="${safe(p.id)}" data-sign="-1" aria-label="Diminuir estoque">−</button>
-          <button type="button" data-product-stock="${safe(p.id)}" data-sign="1" aria-label="Aumentar estoque">+</button></div></article>`;
+          <button type="button" data-product-stock="${safe(p.id)}" data-sign="1" aria-label="Aumentar estoque">+</button>`}</div></article>`;
     }).join(''):'<p class="empty">Nenhum produto nessa pesquisa.</p>';
   }
   async function loadInventory(){
@@ -226,7 +268,7 @@
       const current=$('productCategory').value;
       $('productCategory').innerHTML='<option value="">Selecione a categoria</option>'+categoriesCache.map(c=>`<option value="${safe(c.id)}">${safe(c.nome)}</option>`).join('');
       if(categoriesCache.some(c=>String(c.id)===current))$('productCategory').value=current;
-      renderInventory();productMessage('');
+      renderInventory();mostrarEditorCombo();productMessage('');
     }catch(error){productMessage(`Erro ao carregar produtos: ${error.message}`);}
   }
   $('refreshProducts').addEventListener('click',loadInventory);
@@ -254,7 +296,18 @@
     e.preventDefault();
     const id=$('productForm').dataset.editId;
     const payload={nome:$('productName').value.trim(),descricao:$('productDescription').value.trim(),preco:Number($('productPrice').value),categoriaId:Number($('productCategory').value),alcoolico:$('productAlcohol').value==='true',ativo:$('productEnabled').checked,imagemUrl:$('productImage').value.trim()||null};
-    if(!id) payload.estoque=Number($('productStock').value);
+    if(isComboCategory()) {
+      payload.comboItens=[...$('comboItems').querySelectorAll('.combo-component-row')].map(row=>({
+        produtoId:Number(row.querySelector('.combo-part-select').value),
+        quantidade:Number(row.querySelector('.combo-part-quantity').value)
+      }));
+      const ids=payload.comboItens.map(i=>i.produtoId);
+      if(ids.length<2||new Set(ids).size!==ids.length||payload.comboItens.some(i=>
+          !Number.isSafeInteger(i.produtoId)||i.produtoId<1||!Number.isSafeInteger(i.quantidade)||i.quantidade<1||i.quantidade>1000)) {
+        productMessage('Informe pelo menos duas bebidas diferentes e quantidades de 1 a 1000.');return;
+      }
+    }
+    if(!id) payload.estoque=isComboCategory()?0:Number($('productStock').value);
     if(!payload.nome||!payload.categoriaId||!Number.isFinite(payload.preco)||payload.preco<0||(!id&&(!Number.isInteger(payload.estoque)||payload.estoque<0))){productMessage('Revise os campos obrigatórios.');return;}
     $('productSave').disabled=true;
     try{
@@ -273,10 +326,11 @@
       $('productAlcohol').value=p.alcoolico===false?'false':'true';$('productEnabled').checked=p.ativo!==false;
       $('productImage').value=p.imagemUrl||'';previewProductImage(p.imagemUrl||'');
       $('initialStockWrap').hidden=true;$('productStock').required=false;
+      mostrarEditorCombo(p.comboItens||[]);
       $('productFormTitle').textContent=`Editando produto #${p.id}`;
       $('productSave').textContent='Salvar alterações';$('productCancelEdit').hidden=false;
       $('productEditor').open=true;$('productEditor').scrollIntoView({behavior:'smooth',block:'start'});
-      productMessage('Ao editar, o estoque não muda. Use os botões + e − na lista para ajustar quantidades.');return;
+      productMessage(p.combo?'O estoque deste combo é calculado pelas bebidas escolhidas. Altere as quantidades na composição.':'Ao editar, o estoque não muda. Use os botões + e − na lista.');return;
     }
     const toggle=e.target.closest('[data-product-toggle]');
     if(toggle){

@@ -82,6 +82,104 @@ html[data-theme="light"] .payment-methods small,html[data-theme="light"] .change
 html[data-theme="light"] .change-group input{background:#fff;color:#111;border-color:#bbb}
 
 .pix-qr{width:210px;height:210px;object-fit:contain;margin:14px auto;background:#fff;border-radius:8px;padding:7px}
-.pix-qr[hidden]{display:none}.modal #pixCode{width:100%;min-height:85px;border:1px solid #555;border-radius:9px;background:#0c0c0c;color:#fff;resize:vertical;padding:10px;overflow-wrap:anywhere}
-html[data-theme="light"] .modal #pixCode{background:#fff;color:#161616;border-color:#bbb}
+.pix-qr[hidden]{display:none}.modal #pixCode,.modal #mpPixCode{width:100%;min-height:85px;border:1px solid #555;border-radius:9px;background:#0c0c0c;color:#fff;resize:vertical;padding:10px;overflow-wrap:anywhere}
+html[data-theme="light"] .modal #pixCode,.modal #mpPixCode{background:#fff;color:#161616;border-color:#bbb}
 #pixStatus{font-weight:700}#pixError{overflow-wrap:anywhere}
+
+
+/* CHAMA DELIVERY — Pix Mercado Pago | polimento visual da homologação local.
+   Classes isoladas: não altera o Pix Asaas, pagamentos ou outras janelas. */
+#mpPixModal.mp-pix-modal {
+  width: min(790px, calc(100% - 28px));
+  max-height: min(910px, calc(100dvh - 26px));
+  padding: 26px;
+  background: #0b0b0e;
+  border: 1px solid #393437;
+  border-radius: 23px;
+  color: #f8f8f8;
+  box-shadow: 0 28px 80px rgba(0,0,0,.65);
+  scrollbar-width: thin;
+  scrollbar-color: #4c4140 transparent;
+}
+#mpPixModal .mp-pix-header {display:flex;align-items:center;gap:14px;margin-bottom:20px}
+#mpPixModal .mp-pix-symbol {width:49px;height:49px;display:grid;place-items:center;flex:none;border-radius:15px;background:#211907;color:#ffbb45;border:1px solid #574014}
+#mpPixModal .mp-pix-symbol svg {width:27px;height:27px}
+#mpPixModal .mp-pix-header-copy {min-width:0;flex:1}
+#mpPixModal .mp-pix-eyebrow {margin:0 0 7px;font-size:10px;letter-spacing:.15em;font-weight:800;color:#fbb742}
+#mpPixModal .mp-pix-title-row {display:flex;align-items:center;flex-wrap:wrap;gap:9px}
+#mpPixModal h2 {font-size:clamp(21px,3.5vw,28px);line-height:1.15;letter-spacing:-.025em;margin:0}
+#mpPixModal .mp-pix-test-chip {display:inline-flex;align-items:center;border:1px solid #806027;background:#322407;color:#ffd27e;border-radius:100px;padding:6px 9px;font-size:9px;font-weight:850;letter-spacing:.065em;white-space:nowrap}
+#mpPixModal .mp-pix-heading-subtitle {margin:8px 0 0;font-size:12px;color:#aaa;line-height:1.45}
+#mpPixModal .mp-pix-close {margin:0;flex:none;align-self:flex-start}
+#mpPixModal .mp-pix-alert {display:flex;align-items:flex-start;gap:12px;padding:13px 15px;background:#221a0c;border:1px solid #574118;border-radius:13px;margin-bottom:20px}
+#mpPixModal .mp-pix-alert-icon {width:23px;height:23px;display:grid;place-items:center;flex:none;border-radius:50%;font-size:14px;font-weight:900;background:#ffbd4b;color:#251603}
+#mpPixModal .mp-pix-alert strong {display:block;color:#ffd690;font-size:12px;margin-bottom:4px}
+#mpPixModal .mp-pix-alert span:not(.mp-pix-alert-icon) {display:block;color:#e4d1ac;font-size:11px;line-height:1.5}
+#mpPixModal .mp-pix-error:not([hidden]) {display:block;margin:0 0 15px;background:#3c1319;border:1px solid #9c3f4b;color:#ffd4d7;border-radius:10px;padding:10px 13px;font-size:12px;line-height:1.45}
+#mpPixModal .mp-pix-body {display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:16px;align-items:stretch}
+#mpPixModal .mp-pix-qr-section,#mpPixModal .mp-pix-copy-section {background:#131315;border:1px solid #323135;border-radius:17px;padding:18px;min-width:0}
+#mpPixModal .mp-pix-step {display:flex;align-items:center;gap:9px;color:#ededed;font-size:13px;font-weight:800;margin-bottom:13px}
+#mpPixModal .mp-pix-step span {display:grid;place-items:center;width:26px;height:26px;border-radius:8px;background:#29200e;color:#ffbf4c;font-size:11px;font-weight:900}
+#mpPixModal .mp-pix-qr-frame {width:min(100%,250px);min-height:242px;margin:0 auto;display:grid;place-items:center;background:#fff;border-radius:15px;padding:12px;border:1px solid #ddd;box-shadow:0 8px 24px #0005}
+#mpPixModal #mpPixQr {display:block;width:100%;height:auto;max-width:220px;max-height:220px;object-fit:contain;margin:0;background:#fff;border-radius:0;padding:0;image-rendering:auto}
+#mpPixModal #mpPixQr[hidden] {display:none}
+#mpPixModal .mp-pix-qr-fallback {color:#474747;text-align:center;font-size:12px;line-height:1.55;margin:0}
+#mpPixModal .mp-pix-qr-note {font-size:11px;text-align:center;color:#9b9b9b;margin:13px auto 0;line-height:1.5;max-width:270px}
+#mpPixModal .mp-pix-copy-label {display:block;font-size:12px;font-weight:750;color:#eee;margin:2px 0 6px}
+#mpPixModal .mp-pix-copy-note {color:#a9a9ac;font-size:11px;line-height:1.5;margin:0 0 12px}
+#mpPixModal #mpPixCode {display:block;width:100%;height:105px;min-height:105px;resize:none;background:#0a0a0d;color:#dedee1;border:1px solid #49484c;border-radius:11px;padding:12px;line-height:1.55;font-size:11px;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;overflow-wrap:anywhere;word-break:break-all}
+#mpPixModal #mpPixCode:focus-visible {outline:2px solid #ffbb45;outline-offset:2px}
+#mpPixModal .mp-pix-copy-button {display:flex;align-items:center;justify-content:center;gap:9px;width:100%;margin-top:13px;padding:13px 14px;border:0;border-radius:11px;background:linear-gradient(110deg,#ffba36,#ff8c16);color:#211303;font-size:13px;font-weight:850;cursor:pointer;transition:filter .16s ease,transform .16s ease}
+#mpPixModal .mp-pix-copy-button:hover:not(:disabled) {filter:brightness(1.08);transform:translateY(-1px)}
+#mpPixModal .mp-pix-copy-button:disabled {opacity:.48;cursor:not-allowed}
+#mpPixModal .mp-pix-copy-button svg {width:17px;height:17px;flex:none}
+#mpPixModal .mp-pix-copy-feedback {min-height:16px;margin:7px 0 2px;font-size:11px;text-align:center;color:#a7d9b5}
+#mpPixModal .mp-pix-instructions {display:inline-flex;align-items:center;gap:8px;margin-top:9px;color:#ffcb70;font-size:11px;font-weight:700;text-decoration:none}
+#mpPixModal .mp-pix-instructions:hover {text-decoration:underline}
+#mpPixModal .mp-pix-status-card {margin-top:17px;background:#101418;border:1px solid #343d46;border-radius:16px;padding:17px 19px}
+#mpPixModal .mp-pix-status-line {display:flex;align-items:center;justify-content:space-between;gap:11px;flex-wrap:wrap}
+#mpPixModal .mp-pix-status-line>div {display:grid;gap:5px}
+#mpPixModal .mp-pix-status-eyebrow {font-size:9px;letter-spacing:.13em;color:#9ca4ae;font-weight:800}
+#mpPixModal #mpPixOrderNumber {font-size:16px;color:#f8f8f8}
+#mpPixModal .mp-pix-status-badge {display:inline-flex;align-items:center;gap:7px;background:#30260c;border:1px solid #7e6029;color:#f5c562;padding:8px 11px;font-size:11px;font-weight:800;border-radius:100px}
+#mpPixModal .mp-pix-status-badge::before {content:"";width:7px;height:7px;border-radius:100%;background:currentColor}
+#mpPixModal .mp-pix-status-badge[data-state="paid"] {background:#113020;color:#a1e9b6;border-color:#306c43}
+#mpPixModal #mpPixStatus {color:#c5cbd0;line-height:1.45;font-size:12px;margin:10px 0 14px}
+#mpPixModal .mp-pix-check-button {border:1px solid #e4aa41;background:transparent;color:#ffd074;border-radius:10px;padding:10px 15px;font-size:12px;font-weight:800;cursor:pointer}
+#mpPixModal .mp-pix-check-button:hover:not(:disabled) {background:#211a10}
+#mpPixModal .mp-pix-check-button:disabled {opacity:.6;cursor:wait}
+#mpPixModal .mp-pix-check-button span {font-size:15px;margin-left:4px}
+#mpPixModal .mp-pix-footnote {color:#979797;font-size:10px;line-height:1.6;text-align:center;margin:17px 10px 0}
+#mpPixModal button:focus-visible,#mpPixModal a:focus-visible {outline:2px solid #ffc85f;outline-offset:3px}
+html[data-theme="light"] #mpPixModal.mp-pix-modal {background:#f9f8f6;color:#18171b;border-color:#d2caca}
+html[data-theme="light"] #mpPixModal .mp-pix-qr-section,html[data-theme="light"] #mpPixModal .mp-pix-copy-section {background:#fff;border-color:#e3dede}
+html[data-theme="light"] #mpPixModal h2,html[data-theme="light"] #mpPixModal .mp-pix-step,html[data-theme="light"] #mpPixModal .mp-pix-copy-label,html[data-theme="light"] #mpPixModal #mpPixOrderNumber {color:#1e1c20}
+html[data-theme="light"] #mpPixModal .mp-pix-heading-subtitle,html[data-theme="light"] #mpPixModal .mp-pix-qr-note,html[data-theme="light"] #mpPixModal .mp-pix-copy-note,html[data-theme="light"] #mpPixModal .mp-pix-footnote {color:#57535b}
+html[data-theme="light"] #mpPixModal .mp-pix-status-card {background:#f1f2f4;border-color:#d6dbe0}
+html[data-theme="light"] #mpPixModal #mpPixStatus,html[data-theme="light"] #mpPixModal .mp-pix-status-eyebrow {color:#555d63}
+html[data-theme="light"] #mpPixModal #mpPixCode {background:#f4f3f2;color:#232323;border-color:#ccc}
+html[data-theme="light"] #mpPixModal .mp-pix-alert {background:#fff6e7;border-color:#d4aa5c}
+html[data-theme="light"] #mpPixModal .mp-pix-alert strong {color:#724806}
+html[data-theme="light"] #mpPixModal .mp-pix-alert span:not(.mp-pix-alert-icon) {color:#785b37}
+@media(max-width:640px) {
+  #mpPixModal.mp-pix-modal {padding:18px 15px;border-radius:17px;max-height:calc(100dvh - 18px)}
+  #mpPixModal .mp-pix-header {gap:10px}
+  #mpPixModal .mp-pix-symbol {width:40px;height:40px;border-radius:12px}
+  #mpPixModal .mp-pix-symbol svg {width:24px;height:24px}
+  #mpPixModal .mp-pix-title-row {gap:6px}
+  #mpPixModal h2 {font-size:20px}
+  #mpPixModal .mp-pix-test-chip {font-size:8px;padding:5px 7px}
+  #mpPixModal .mp-pix-heading-subtitle {font-size:11px}
+  #mpPixModal .mp-pix-body {grid-template-columns:minmax(0,1fr)}
+  #mpPixModal .mp-pix-qr-section,#mpPixModal .mp-pix-copy-section {padding:15px}
+  #mpPixModal .mp-pix-qr-frame {min-height:210px;width:min(100%,226px)}
+  #mpPixModal #mpPixQr {max-width:196px;max-height:196px}
+  #mpPixModal .mp-pix-alert {padding:11px 12px}
+  #mpPixModal .mp-pix-status-card {padding:14px}
+  #mpPixModal .mp-pix-check-button {width:100%}
+}
+@media(prefers-reduced-motion:reduce) {#mpPixModal .mp-pix-copy-button {transition:none;transform:none!important}}
+
+/* CHAMA DELIVERY: descrição dos kits reais, com leitura fluida no mobile. */
+.combo-products{font-size:10px;line-height:1.45;color:#fbc66e;margin:3px 0 8px;min-height:18px;overflow-wrap:anywhere}
+html[data-theme="light"] .combo-products{color:#80500d}

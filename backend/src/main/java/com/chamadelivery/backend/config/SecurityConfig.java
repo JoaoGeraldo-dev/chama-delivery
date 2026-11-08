@@ -74,7 +74,7 @@ public class SecurityConfig {
                         // Compra é uma ação exclusiva de CLIENTE, inclusive via API direta.
                         .requestMatchers(HttpMethod.POST,
                                 "/pedidos", "/pedidos/checkout", "/pedidos/checkout-teste",
-                                "/pedidos/checkout-mercadopago").hasRole("CLIENTE")
+                                "/pedidos/checkout-mercadopago", "/pedidos/checkout-mercadopago-pix").hasRole("CLIENTE")
                         // Qualquer outra rota exige login
                         .anyRequest().authenticated()
                 )

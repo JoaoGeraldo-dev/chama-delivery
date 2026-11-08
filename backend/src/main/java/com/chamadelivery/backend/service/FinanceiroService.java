@@ -52,6 +52,7 @@ public class FinanceiroService {
     @Transactional(readOnly=true)
     public List<ProdutoCusto> listarProdutos() {
         return produtos.findAllByOrderByNomeAsc().stream()
+                .filter(p -> !p.isCombo()) // kits são virtuais; custo e compra ocorrem nas bebidas físicas
                 .map(p -> new ProdutoCusto(p.getId(), p.getNome(), p.getEstoque(), p.getCustoUnitario()))
                 .toList();
     }
@@ -62,6 +63,8 @@ public class FinanceiroService {
         BigDecimal custo = validacaoCusto(req == null ? null : req.custoUnitario());
         Produto produto = produtos.findByIdForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+        if (produto.isCombo()) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "O custo do combo é calculado a partir dos seus componentes");
         produto.setCustoUnitario(custo);
         produtos.saveAndFlush(produto);
         return new ProdutoCusto(id, produto.getNome(), produto.getEstoque(), custo);
@@ -76,6 +79,8 @@ public class FinanceiroService {
         BigDecimal custo = validacaoCusto(req.custoUnitario());
         Produto produto = produtos.findByIdForUpdate(req.produtoId()).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+        if (produto.isCombo()) throw new ResponseStatusException(HttpStatus.CONFLICT,
+                "Registre compras das bebidas componentes, não de combos virtuais");
         int estoqueAntigo = produto.getEstoque();
         int estoqueNovo;
         try { estoqueNovo = Math.addExact(estoqueAntigo, req.quantidade()); }

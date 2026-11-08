@@ -35,9 +35,12 @@ public class MercadoPagoReconciliacaoJob {
                initialDelayString = "${chama.mp.reconciliacao-inicio-ms:60000}")
     public void conciliarPendentes() {
         if (!api.configurado()) return;
-        List<Long> ids = pedidos.listarOrdersPendentes(FormaPagamento.MERCADO_PAGO,
+        List<Long> ids = new java.util.ArrayList<>(pedidos.listarOrdersPendentes(FormaPagamento.MERCADO_PAGO,
                 List.of(StatusPagamento.AGUARDANDO_MP, StatusPagamento.REEMBOLSO_PENDENTE),
-                PageRequest.of(0, 50));
+                PageRequest.of(0, 50)));
+        ids.addAll(pedidos.listarOrdersPendentes(FormaPagamento.MERCADO_PAGO_PIX,
+                List.of(StatusPagamento.AGUARDANDO_MP, StatusPagamento.REEMBOLSO_PENDENTE),
+                PageRequest.of(0, 50)));
         for (Long id : ids) {
             try {
                 pagamento.conciliarPedidoPendente(id);

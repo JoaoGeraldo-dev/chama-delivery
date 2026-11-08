@@ -12,12 +12,24 @@ import java.util.Map;
 @RestController
 public class MercadoPagoController {
     private final MercadoPagoService service;
-    public MercadoPagoController(MercadoPagoService service) { this.service = service; }
+    private final com.chamadelivery.backend.service.MercadoPagoPixService pix;
+    public MercadoPagoController(MercadoPagoService service, com.chamadelivery.backend.service.MercadoPagoPixService pix) {
+        this.service = service; this.pix = pix;
+    }
 
     @PostMapping("/pedidos/checkout-mercadopago")
     public Map<String,Object> criar(@Valid @RequestBody CheckoutPagamentoDTO checkout,
                                     Authentication authentication) {
         return service.checkout(authentication.getName(), checkout);
+    }
+    @PostMapping("/pedidos/checkout-mercadopago-pix")
+    public Map<String,Object> criarPix(@Valid @RequestBody CheckoutPagamentoDTO checkout,
+                                       Authentication authentication) {
+        return pix.criar(authentication.getName(), checkout);
+    }
+    @GetMapping("/pedidos/{id}/mercadopago-pix")
+    public Map<String,Object> recuperarPix(@PathVariable Long id, Authentication authentication) {
+        return pix.recuperar(id, authentication.getName());
     }
     @GetMapping("/pedidos/{id}/mercadopago")
     public Map<String,Object> retomar(@PathVariable Long id, Authentication authentication) {

@@ -17,6 +17,8 @@ public class PedidoService {
     private final UsuarioRepository usuarios;
     private final EntregaService entregas;
     private final AsaasSandboxService asaas;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
     private NotificacoesService notificacoes;
 
     @org.springframework.beans.factory.annotation.Autowired
@@ -74,7 +76,8 @@ public class PedidoService {
         Optional<Pedido> existente = pedidos.findByUsuarioIdAndCheckoutToken(comprador.getId(), token);
         if (existente.isPresent()) return resposta(existente.get());
         // Um Pix só poderá ser solicitado quando o provedor estiver conectado no Sandbox.
-        if (body.formaPagamento() == FormaPagamento.MERCADO_PAGO)
+        if (body.formaPagamento() == FormaPagamento.MERCADO_PAGO ||
+            body.formaPagamento() == FormaPagamento.MERCADO_PAGO_PIX)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Use /pedidos/checkout-mercadopago para pagamento online");
         if (body.formaPagamento() == FormaPagamento.PIX && !asaas.habilitado())
@@ -103,7 +106,8 @@ public class PedidoService {
         Pedido pedido = pedidos.findByIdForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado"));
         if (pedido.getFormaPagamento() == null || pedido.getFormaPagamento() == FormaPagamento.PIX ||
-            pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO)
+            pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO ||
+            pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO_PIX)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Pagamento não pode ser confirmado manualmente neste pedido");
         if (pedido.getStatus() == PedidoStatus.CANCELADO)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Pedido cancelado");
@@ -139,28 +143,72 @@ public class PedidoService {
         pedido.setUsuario(usuario);
         pedido.setStatus(PedidoStatus.PENDENTE);
         pedido.setDataCriacao(LocalDateTime.now());
+        // Levantamento da receita ANTES de consumir estoque, incluindo produtos vendidos avulsos.
+        // Quantidades de uma mesma bebida são somadas mesmo se ela aparecer em combos diferentes.
+        Map<Long, Produto> catalogo = new TreeMap<>();
+        Map<Long, Integer> consumos = new TreeMap<>();
+        for (var entrada : quantidades.entrySet()) {
+            Produto produto = produtos.findById(entrada.getKey()).orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+            catalogo.put(entrada.getKey(), produto);
+            int quantidade = entrada.getValue();
+            if (!Boolean.TRUE.equals(produto.getAtivo()) || produto.getPreco() == null ||
+                    produto.getPreco().signum() < 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Produto indisponível");
+            if (produto.isRestritoMaioridade() && !UsuarioService.maiorDeIdade(usuario.getDataNascimento()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Produto exclusivo para maiores de 18 anos: " + produto.getNome());
+            if (produto.isCombo()) {
+                if (produto.getComboComponentes() == null || produto.getComboComponentes().size() < 2)
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Combo sem composição válida");
+                for (ComboComponente parte : produto.getComboComponentes()) {
+                    int unid;
+                    try { unid = Math.multiplyExact(quantidade, parte.getQuantidade());
+                          consumos.merge(parte.getProduto().getId(), unid, Math::addExact); }
+                    catch (ArithmeticException ex) {throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantidade excessiva");}
+                }
+            } else {
+                try { consumos.merge(produto.getId(), quantidade, Math::addExact); }
+                catch (ArithmeticException ex) {throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantidade excessiva");}
+            }
+        }
+        // Locks sobre todas as bebidas físicas em ordem crescente: evita venda concorrente e estoque negativo.
+        Map<Long, Produto> bloqueados = new TreeMap<>();
+        for (var consumo : consumos.entrySet()) {
+            Produto p = produtos.findByIdForUpdate(consumo.getKey()).orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.NOT_FOUND, "Bebida não encontrada"));
+            // Uma leitura anterior à trava pode estar no cache de primeiro nível do Hibernate.
+            // Recarregar APÓS obter o lock garante a quantidade mais recente no checkout concorrente.
+            if (entityManager != null) entityManager.refresh(p);
+            if (p.isCombo() || !Boolean.TRUE.equals(p.getAtivo()) || p.getEstoque() == null ||
+                    p.getEstoque() < consumo.getValue())
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Estoque insuficiente: " + p.getNome());
+            bloqueados.put(p.getId(), p);
+        }
         List<ItemPedido> itens = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         for (var entrada : quantidades.entrySet()) {
-            Produto produto = produtos.findByIdForUpdate(entrada.getKey()).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+            Produto produto = catalogo.get(entrada.getKey());
             int quantidade = entrada.getValue();
-            // Confere TODOS os produtos também na API: UI/Postman não podem contornar a regra.
-            if (produto.isRestritoMaioridade() && !UsuarioService.maiorDeIdade(usuario.getDataNascimento())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Bebidas alcoólicas são exclusivas para maiores de 18 anos: " + produto.getNome());
-            }
-            if (!Boolean.TRUE.equals(produto.getAtivo()) || produto.getPreco() == null || produto.getPreco().signum() < 0)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Produto indisponível");
-            if (produto.getEstoque() == null || produto.getEstoque() < quantidade)
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Estoque insuficiente: " + produto.getNome());
             ItemPedido item = new ItemPedido();
             item.setPedido(pedido); item.setProduto(produto);
             item.setQuantidade(quantidade); item.setPrecoUnitario(produto.getPreco());
             item.setCustoUnitario(produto.getCustoUnitario());
+            if (produto.isCombo()) {
+                for (ComboComponente parte : produto.getComboComponentes()) {
+                    ItemPedidoComponente foto = new ItemPedidoComponente();
+                    foto.setItemPedido(item);
+                    foto.setProduto(bloqueados.get(parte.getProduto().getId()));
+                    foto.setQuantidade(Math.multiplyExact(quantidade, parte.getQuantidade()));
+                    item.getComponentes().add(foto);
+                }
+            }
             itens.add(item);
             total = total.add(produto.getPreco().multiply(BigDecimal.valueOf(quantidade)));
-            produto.setEstoque(produto.getEstoque() - quantidade);
+        }
+        for (var consumo : consumos.entrySet()) {
+            Produto fisico = bloqueados.get(consumo.getKey());
+            fisico.setEstoque(fisico.getEstoque() - consumo.getValue());
         }
         pedido.setItens(itens);
         pedido.setSubtotal(total);
@@ -202,8 +250,18 @@ public class PedidoService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Pedido finalizado não pode mudar de status");
         if (destino == PedidoStatus.CANCELADO) {
             // Repõe estoque uma única vez; status CANCELADO impede cancelamento repetido.
-            Map<Long,Integer> devolver = pedido.getItens().stream().collect(Collectors.toMap(
-                i -> i.getProduto().getId(), ItemPedido::getQuantidade, Integer::sum));
+            Map<Long,Integer> devolver = new TreeMap<>();
+            for (ItemPedido item : pedido.getItens()) {
+                if (item.getComponentes() != null && !item.getComponentes().isEmpty()) {
+                    for (ItemPedidoComponente parte : item.getComponentes())
+                        devolver.merge(parte.getProduto().getId(), parte.getQuantidade(), Math::addExact);
+                } else if (!item.getProduto().isCombo()) {
+                    devolver.merge(item.getProduto().getId(), item.getQuantidade(), Math::addExact);
+                } else {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Combo antigo sem fotografia de estoque. Revisão manual necessária");
+                }
+            }
             for (var e : new TreeMap<>(devolver).entrySet()) {
                 Produto produto = produtos.findByIdForUpdate(e.getKey()).orElseThrow(() ->
                     new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto do pedido não encontrado"));
@@ -211,7 +269,8 @@ public class PedidoService {
             }
         } else {
             if ((pedido.getFormaPagamento() == FormaPagamento.PIX ||
-                 pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO) &&
+                 pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO ||
+                 pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO_PIX) &&
                 pedido.getStatusPagamento() != StatusPagamento.PAGO)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Aguarde a confirmação do Pix");
             // Quem confirma a chegada é somente o entregador atribuído, após a checagem necessária.

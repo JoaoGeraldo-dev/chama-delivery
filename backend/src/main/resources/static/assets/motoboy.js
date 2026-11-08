@@ -58,7 +58,7 @@
       titulo = 'Pix aguardando confirmação';
       orientacao = 'NÃO COBRAR na entrega. Aguarde a confirmação do pagamento pelo sistema.';
       situacaoTexto = 'AGUARDANDO PIX';
-    } else if (meio === 'MERCADO_PAGO') {
+    } else if (meio === 'MERCADO_PAGO' || meio === 'MERCADO_PAGO_PIX') {
       titulo = 'Pagamento online aguardando confirmação';
       orientacao = 'NÃO COBRAR na entrega. Aguarde o ADMIN verificar o pagamento online.';
       situacaoTexto = 'AGUARDANDO PAGAMENTO';
@@ -67,7 +67,7 @@
       orientacao = 'NÃO COBRAR. Consulte o ADMIN antes de finalizar.';
       situacaoTexto = safe(situacao || 'A confirmar');
     }
-    const meioLabel = {DINHEIRO:'Dinheiro', CARTAO_ENTREGA:'Cartão na entrega', PIX:'Pix Sandbox', MERCADO_PAGO:'Mercado Pago'}[meio] || 'Não registrado';
+    const meioLabel = {DINHEIRO:'Dinheiro', CARTAO_ENTREGA:'Cartão na entrega', PIX:'Pix Sandbox', MERCADO_PAGO:'Mercado Pago', MERCADO_PAGO_PIX:'Pix Mercado Pago (teste)'}[meio] || 'Não registrado';
     return `<section class="payment-panel ${className}" aria-label="Valores e pagamento do pedido">
       <div class="payment-panel-heading"><strong>Valores da entrega</strong><span class="payment-state">${safe(situacaoTexto)}</span></div>
       <div class="payment-line"><span>Produtos (subtotal)</span><span>${safe(subtotal)}</span></div>

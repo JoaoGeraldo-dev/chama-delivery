@@ -96,7 +96,8 @@ public class MotoboyService {
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Confira documento e maioridade do destinatário antes de entregar bebida alcoólica");
         // Para dinheiro/cartão, a confirmação do motoboy registra o pagamento na mesma transação.
-        if ((p.getFormaPagamento() == FormaPagamento.PIX || p.getFormaPagamento() == FormaPagamento.MERCADO_PAGO) && p.getStatusPagamento() != StatusPagamento.PAGO)
+        if ((p.getFormaPagamento() == FormaPagamento.PIX || p.getFormaPagamento() == FormaPagamento.MERCADO_PAGO ||
+            p.getFormaPagamento() == FormaPagamento.MERCADO_PAGO_PIX) && p.getStatusPagamento() != StatusPagamento.PAGO)
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Pix ainda não confirmado; entrega bloqueada");
         if ((p.getFormaPagamento() == FormaPagamento.DINHEIRO ||
              p.getFormaPagamento() == FormaPagamento.CARTAO_ENTREGA) &&
