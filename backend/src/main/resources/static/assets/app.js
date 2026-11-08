@@ -239,6 +239,9 @@
         err.status = res.status;
         throw err;
       }
+      // PATCH de notificacoes responde HTTP 204 (sucesso sem corpo JSON).
+      // O servidor ja gravou a leitura; nao tratar a resposta vazia como erro.
+      if (res.status === 204 || res.status === 205) return null;
       if (!type.includes('json')) throw new Error('Resposta da API não é JSON');
       return data;
     } finally { clearTimeout(abort); }
