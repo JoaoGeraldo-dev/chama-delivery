@@ -12,6 +12,8 @@ $env:DB_URL = 'jdbc:mysql://localhost:3306/chama_delivery_teste'
 $env:CHAMA_CHECKOUT_ENABLED = 'true'
 $env:MP_PRODUCTION_ENABLED = 'false'
 $env:MP_SANDBOX = 'true'
+# Diagnostico nao sensivel apenas durante homologacao local do webhook.
+$env:MP_WEBHOOK_DIAGNOSTICO = 'true'
 $env:SPRING_PROFILES_ACTIVE = ''
 Push-Location (Join-Path $raiz 'backend')
 try {
