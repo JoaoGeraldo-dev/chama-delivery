@@ -183,3 +183,14 @@ html[data-theme="light"] #mpPixModal .mp-pix-alert span:not(.mp-pix-alert-icon) 
 /* CHAMA DELIVERY: descrição dos kits reais, com leitura fluida no mobile. */
 .combo-products{font-size:10px;line-height:1.45;color:#fbc66e;margin:3px 0 8px;min-height:18px;overflow-wrap:anywhere}
 html[data-theme="light"] .combo-products{color:#80500d}
+
+
+/* Ajuste de telas médias: mantém acesso às ações do cabeçalho sem rolagem horizontal. */
+@media (min-width:701px) and (max-width:1050px) {
+  .header-inner { height:auto; min-height:84px; padding-block:11px; flex-wrap:wrap; gap:10px 12px; }
+  .delivery-tag { min-width:0; flex:1 1 120px; }
+  .header-actions { gap:2px; margin-left:auto; }
+  .header-actions .nav-button,.header-actions .cart-button { gap:5px; padding:8px 6px; }
+  .header-actions .nav-icon,.header-actions .cart-icon { font-size:20px; }
+  .header-search { order:3; flex:1 0 100%; max-width:none; margin:0; }
+}
