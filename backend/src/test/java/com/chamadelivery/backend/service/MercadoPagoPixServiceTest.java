@@ -38,7 +38,7 @@ class MercadoPagoPixServiceTest {
         pedidoService = mock(PedidoService.class);
         when(api.configurado()).thenReturn(true);
         when(api.sandbox()).thenReturn(true);
-        pix = new MercadoPagoPixService(api, pedidoService, repo, users, true, true);
+        pix = new MercadoPagoPixService(api, pedidoService, repo, users, true, true, false);
         comprador = new Usuario();
         comprador.setId(18L);
         comprador.setEmail("cliente@teste.example");
@@ -86,6 +86,40 @@ class MercadoPagoPixServiceTest {
         assertFalse(corpo.containsKey("access_token"));
     }
 
+    @Test void modoNormalNaoEnviaAPRO() {
+        var normal = MercadoPagoPixService.payload(7L, new BigDecimal("50.00"),
+                "cliente@teste.example");
+        var pagador = (Map<?, ?>) normal.get("payer");
+        assertEquals("cliente@teste.example", pagador.get("email"));
+        assertFalse(pagador.containsKey("first_name"));
+    }
+
+    @Test void modoAprovacaoDocumentadoIncluiAPROSomenteParaTeste() throws Exception {
+        var emTeste = new MercadoPagoPixService(api, pedidoService, repo, users,
+                true, true, true);
+        when(api.criarOrder(anyMap(), anyString())).thenReturn(exemplo());
+        emTeste.criar(comprador.getEmail(), dados());
+        @SuppressWarnings("unchecked")
+        org.mockito.ArgumentCaptor<Map<String, Object>> cap =
+                org.mockito.ArgumentCaptor.forClass((Class) Map.class);
+        verify(api).criarOrder(cap.capture(), eq(MercadoPagoPixService.idempotencia(7L)));
+        var pagador = (Map<?, ?>) cap.getValue().get("payer");
+        assertEquals("APRO", pagador.get("first_name"));
+        assertEquals("cliente@teste.example", pagador.get("email"));
+        assertEquals(StatusPagamento.AGUARDANDO_MP, pedido.getStatusPagamento());
+        // A flag nunca credita o pagamento no banco. So a consulta autenticada pode fazer isso.
+    }
+
+    @Test void naoHabilitaPixOuSimulacaoSemSandbox() {
+        var emTeste = new MercadoPagoPixService(api, pedidoService, repo, users,
+                true, true, true);
+        when(api.sandbox()).thenReturn(false);
+        assertFalse(emTeste.disponivel());
+        assertThrows(ResponseStatusException.class,
+                () -> emTeste.criar(comprador.getEmail(), dados()));
+        verify(api, never()).criarOrder(anyMap(), anyString());
+    }
+
     @Test void criaUmaUnicaOrderERetornaQrDeTeste() throws Exception {
         when(api.criarOrder(anyMap(), anyString())).thenReturn(exemplo());
         var resposta = pix.criar(comprador.getEmail(), dados());
@@ -125,7 +159,7 @@ class MercadoPagoPixServiceTest {
     }
 
     @Test void pixDesligadoPorPadraoOuEmProducao() {
-        assertFalse(new MercadoPagoPixService(api, pedidoService, repo, users, true, false).disponivel());
+        assertFalse(new MercadoPagoPixService(api, pedidoService, repo, users, true, false, true).disponivel());
         when(api.sandbox()).thenReturn(false);
         assertFalse(pix.disponivel());
         assertThrows(ResponseStatusException.class, () -> pix.criar(comprador.getEmail(), dados()));

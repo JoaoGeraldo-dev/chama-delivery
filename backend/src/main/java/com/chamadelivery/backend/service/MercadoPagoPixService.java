@@ -32,17 +32,21 @@ public class MercadoPagoPixService {
     private final UsuarioRepository usuarios;
     private final boolean checkoutHabilitado;
     private final boolean pixHabilitado;
+    // APRO: somente homologacao do Pix na API do Mercado Pago. Nunca alterar status local diretamente.
+    private final boolean pixTesteAprovacaoAutomatica;
 
     public MercadoPagoPixService(MercadoPagoApi api, PedidoService pedidoService,
                                 PedidoRepository pedidos, UsuarioRepository usuarios,
                                 @Value("${chama.checkout.enabled:false}") boolean checkoutHabilitado,
-                                @Value("${chama.mp.pix-habilitado:false}") boolean pixHabilitado) {
+                                @Value("${chama.mp.pix-habilitado:false}") boolean pixHabilitado,
+                                @Value("${MP_PIX_TESTE_APROVACAO_AUTOMATICA:false}") boolean pixTesteAprovacaoAutomatica) {
         this.api = api;
         this.pedidoService = pedidoService;
         this.pedidos = pedidos;
         this.usuarios = usuarios;
         this.checkoutHabilitado = checkoutHabilitado;
         this.pixHabilitado = pixHabilitado;
+        this.pixTesteAprovacaoAutomatica = pixTesteAprovacaoAutomatica;
     }
 
     public boolean disponivel() {
@@ -61,6 +65,15 @@ public class MercadoPagoPixService {
     }
 
     static Map<String, Object> payload(Long id, BigDecimal total, String email) {
+        return payload(id, total, email, false);
+    }
+
+    /**
+     * O nome APRO eh um dado de teste DOCUMENTADO pelo Mercado Pago para Pix via Orders API.
+     * Esta alteracao so deve ser usada com credenciais de teste. Nao simula pagamento local.
+     */
+    static Map<String, Object> payload(Long id, BigDecimal total, String email,
+                                       boolean aprovarAutomaticamenteEmTeste) {
         String valor = total.setScale(2, RoundingMode.UNNECESSARY).toPlainString();
         Map<String, Object> payment = new LinkedHashMap<>();
         payment.put("amount", valor);
@@ -70,7 +83,10 @@ public class MercadoPagoPixService {
         order.put("processing_mode", "automatic");
         order.put("total_amount", valor);
         order.put("external_reference", "CHAMA-MP-" + id);
-        order.put("payer", Map.of("email", email));
+        Map<String, Object> pagador = new LinkedHashMap<>();
+        pagador.put("email", email);
+        if (aprovarAutomaticamenteEmTeste) pagador.put("first_name", "APRO");
+        order.put("payer", pagador);
         order.put("transactions", Map.of("payments", List.of(payment)));
         return order;
     }
@@ -107,7 +123,8 @@ public class MercadoPagoPixService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Pix não pode ser retomado");
 
         if (pedido.getMpPreferenciaId() == null) {
-            JsonNode order = api.criarOrder(payload(pedido.getId(), pedido.getTotal(), comprador.getEmail()),
+            JsonNode order = api.criarOrder(payload(pedido.getId(), pedido.getTotal(), comprador.getEmail(),
+                            pixTesteAprovacaoAutomatica && api.sandbox()),
                     idempotencia(pedido.getId()));
             PixOrderResposta pix = extrair(order, pedido.getId(), pedido.getTotal());
             pedido.setMpPreferenciaId(pix.orderId());
