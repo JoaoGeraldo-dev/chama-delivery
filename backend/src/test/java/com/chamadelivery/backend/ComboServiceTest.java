@@ -39,6 +39,16 @@ class ComboServiceTest {
     private ItemPedidoRequestDTO item(long id,int qtd) {
         ItemPedidoRequestDTO req=new ItemPedidoRequestDTO();req.setProdutoId(id);req.setQuantidade(qtd);return req;
     }
+    /** Simula o UPDATE condicional do banco: 1 linha quando há estoque, 0 caso contrário. */
+    private void simularDebitoCondicional(ProdutoRepository repo, Produto produto) {
+        when(repo.debitarEstoqueSeDisponivel(eq(produto.getId()), anyInt())).thenAnswer(inv -> {
+            int quantidade = inv.getArgument(1, Integer.class);
+            if (quantidade <= 0 || produto.getEstoque() == null || produto.getEstoque() < quantidade)
+                return 0;
+            produto.setEstoque(produto.getEstoque() - quantidade);
+            return 1;
+        });
+    }
     @Test void estoqueDoComboDependeDasBebidasECustoDoKit() {
         Produto a=bebida(1,"Cola",7,"3.20",false),b=bebida(2,"Agua",9,"1.10",false);
         Produto kit=combo(9,a,2,b,3);
@@ -73,6 +83,8 @@ class ComboServiceTest {
         when(repo.findById(9L)).thenReturn(Optional.of(kit));
         when(repo.findByIdForUpdate(1L)).thenReturn(Optional.of(a));
         when(repo.findByIdForUpdate(2L)).thenReturn(Optional.of(b));
+        simularDebitoCondicional(repo, a);
+        simularDebitoCondicional(repo, b);
         Usuario u=new Usuario();u.setId(3L);u.setEmail("cliente@example.org");
         u.setRole(Role.CLIENTE);u.setDataNascimento(LocalDate.of(1990,1,1));
         UsuarioRepository usuarios=mock(UsuarioRepository.class);
@@ -89,6 +101,9 @@ class ComboServiceTest {
         var resposta=service.criar(u.getEmail(),request);
         assertEquals(55L,resposta.getId());
         assertEquals(3,a.getEstoque());assertEquals(7,b.getEstoque());
+        // Dois kits (4 Colas + 2 Águas) e uma Cola avulsa: um débito por bebida.
+        verify(repo, times(1)).debitarEstoqueSeDisponivel(1L, 5);
+        verify(repo, times(1)).debitarEstoqueSeDisponivel(2L, 2);
         assertEquals(0,new BigDecimal("57.80").compareTo(resposta.getTotal()));
         ItemPedido itemCombo=salvo[0].getItens().stream().filter(i->i.getProduto().isCombo()).findFirst().orElseThrow();
         assertEquals(2,itemCombo.getComponentes().size());
@@ -105,15 +120,22 @@ class ComboServiceTest {
         when(repo.findById(9L)).thenReturn(Optional.of(kit));
         when(repo.findByIdForUpdate(1L)).thenReturn(Optional.of(a));
         when(repo.findByIdForUpdate(2L)).thenReturn(Optional.of(b));
+        simularDebitoCondicional(repo, a);
+        simularDebitoCondicional(repo, b);
         Usuario u=new Usuario();u.setId(3L);u.setEmail("cliente@example.org");u.setRole(Role.CLIENTE);
         u.setDataNascimento(LocalDate.of(1990,1,1));
         UsuarioRepository usuarios=mock(UsuarioRepository.class);
         when(usuarios.findByEmail(u.getEmail())).thenReturn(Optional.of(u));
-        PedidoService service=new PedidoService(mock(PedidoRepository.class),repo,usuarios,
+        PedidoRepository pedidos = mock(PedidoRepository.class);
+        PedidoService service=new PedidoService(pedidos,repo,usuarios,
                 mock(EntregaService.class),mock(AsaasSandboxService.class));
         PedidoRequestDTO dto=new PedidoRequestDTO();dto.setItens(List.of(item(9,2)));
+        // Dois kits requerem 4 Colas; como há apenas 2, o UPDATE retorna 0.
         assertEquals(HttpStatus.CONFLICT,assertThrows(ResponseStatusException.class,
                 ()->service.criar(u.getEmail(),dto)).getStatusCode());
+        verify(repo, times(1)).debitarEstoqueSeDisponivel(1L, 4);
+        verify(repo, never()).debitarEstoqueSeDisponivel(eq(2L), anyInt());
+        verify(pedidos, never()).saveAndFlush(any(Pedido.class));
         assertEquals(2,a.getEstoque());assertEquals(9,b.getEstoque());
     }
 }
