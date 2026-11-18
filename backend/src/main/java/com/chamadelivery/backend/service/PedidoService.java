@@ -177,9 +177,11 @@ public class PedidoService {
         for (var consumo : consumos.entrySet()) {
             Produto p = produtos.findByIdForUpdate(consumo.getKey()).orElseThrow(() ->
                     new ResponseStatusException(HttpStatus.NOT_FOUND, "Bebida não encontrada"));
-            // Uma leitura anterior à trava pode estar no cache de primeiro nível do Hibernate.
-            // Recarregar APÓS obter o lock garante a quantidade mais recente no checkout concorrente.
-            if (entityManager != null) entityManager.refresh(p);
+            // A leitura anterior pode ter criado um snapshot REPEATABLE READ no MySQL.
+            // Recarregar COM lock faz uma current read (FOR UPDATE), evitando estoque antigo
+            // na segunda transacao concorrente. Nunca usar refresh simples aqui.
+            if (entityManager != null)
+                entityManager.refresh(p, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
             if (p.isCombo() || !Boolean.TRUE.equals(p.getAtivo()) || p.getEstoque() == null ||
                     p.getEstoque() < consumo.getValue())
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Estoque insuficiente: " + p.getNome());
