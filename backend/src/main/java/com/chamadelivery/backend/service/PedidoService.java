@@ -182,9 +182,17 @@ public class PedidoService {
             // na segunda transacao concorrente. Nunca usar refresh simples aqui.
             if (entityManager != null)
                 entityManager.refresh(p, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
-            if (p.isCombo() || !Boolean.TRUE.equals(p.getAtivo()) || p.getEstoque() == null ||
-                    p.getEstoque() < consumo.getValue())
+            if (p.isCombo() || !Boolean.TRUE.equals(p.getAtivo()) || p.getEstoque() == null)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Produto indisponível: " + p.getNome());
+            // Guarda final NO BANCO: mesmo duas transações concorrentes só podem
+            // decrementar se ainda existir estoque suficiente após a espera pelo lock.
+            int linhasAfetadas = produtos.debitarEstoqueSeDisponivel(p.getId(), consumo.getValue());
+            if (linhasAfetadas != 1)
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Estoque insuficiente: " + p.getNome());
+            // UPDATE JPQL ignora o contexto de persistência; sincronizar a entidade
+            // gerenciada evita uma escrita posterior baseada no valor antigo.
+            if (entityManager != null)
+                entityManager.refresh(p, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
             bloqueados.put(p.getId(), p);
         }
         List<ItemPedido> itens = new ArrayList<>();
@@ -208,10 +216,7 @@ public class PedidoService {
             itens.add(item);
             total = total.add(produto.getPreco().multiply(BigDecimal.valueOf(quantidade)));
         }
-        for (var consumo : consumos.entrySet()) {
-            Produto fisico = bloqueados.get(consumo.getKey());
-            fisico.setEstoque(fisico.getEstoque() - consumo.getValue());
-        }
+        // Estoque já foi debitado via UPDATE condicional no banco, sem dupla baixa.
         pedido.setItens(itens);
         pedido.setSubtotal(total);
         if (enderecoId != null) {
