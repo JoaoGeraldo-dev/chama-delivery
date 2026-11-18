@@ -76,3 +76,15 @@ html[data-theme="light"] .inventory-meta .inventory-price,html[data-theme="light
 .inventory-manage .product-danger{border-color:#a24c44;color:#ffc1b9}
 .inventory-manage .product-danger:hover{background:#421d18}
 html[data-theme="light"] .inventory-manage .product-danger{color:#a32521;border-color:#bc6059}
+
+/* Montagem de combos com estoque derivado dos produtos físicos. */
+.combo-editor{border:1px solid #96711d;border-radius:14px;padding:16px;min-width:0}
+.combo-editor[hidden]{display:none!important}
+.combo-editor legend{font-weight:800;color:#efb52e;padding:0 8px}
+.combo-editor p{font-size:12px;line-height:1.5;margin:3px 0 12px;color:inherit}
+.combo-composition{display:grid;gap:9px;margin:12px 0}
+.combo-component-row{display:grid;grid-template-columns:minmax(100px,1fr) 105px auto;gap:8px;align-items:center}
+.combo-component-row select,.combo-component-row input{width:100%;min-width:0;min-height:39px}
+.combo-component-row button{min-height:39px}
+.combo-ingredients{font-size:11px;line-height:1.45;color:#d69c20;overflow-wrap:anywhere}
+@media(max-width:600px){.combo-component-row{grid-template-columns:minmax(100px,1fr) 67px auto;gap:4px}.combo-component-row button{padding-inline:7px;font-size:11px}}

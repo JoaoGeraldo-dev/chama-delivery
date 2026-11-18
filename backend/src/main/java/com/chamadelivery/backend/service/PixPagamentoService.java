@@ -17,6 +17,9 @@ import java.util.Map;
 public class PixPagamentoService {
     private final PedidoRepository pedidos;
     private final AsaasSandboxService asaas;
+    private NotificacoesService notificacoes;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setNotificacoes(NotificacoesService notificacoes) { this.notificacoes = notificacoes; }
     public PixPagamentoService(PedidoRepository pedidos, AsaasSandboxService asaas) {
         this.pedidos=pedidos;this.asaas=asaas;
     }
@@ -88,5 +91,6 @@ public class PixPagamentoService {
         }
         pedido.setStatusPagamento(StatusPagamento.PAGO);
         pedido.setPagamentoEm(LocalDateTime.now());
+        if (notificacoes != null) notificacoes.registrar(pedido, TipoNotificacao.PAGAMENTO_APROVADO);
     }
 }

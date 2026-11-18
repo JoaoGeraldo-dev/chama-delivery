@@ -17,4 +17,6 @@ public class ProdutoRequestDTO {
     private Boolean ativo;
     private Boolean alcoolico;
     private Long categoriaId;
+    /** Obrigatório para categoria Combos; cada item referencia uma bebida existente. */
+    private java.util.List<ComboItemRequestDTO> comboItens;
 }

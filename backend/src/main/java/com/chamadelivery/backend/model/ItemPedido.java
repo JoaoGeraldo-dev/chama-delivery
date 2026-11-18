@@ -7,6 +7,8 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "itens_pedido")
@@ -33,5 +35,12 @@ public class ItemPedido {
 
     @Column(nullable = false)
     private BigDecimal precoUnitario;
+
+    /** Fotografia do custo no momento da venda, nulo em pedidos anteriores. */
+    @Column(name="custo_unitario", precision=14, scale=2)
+    private BigDecimal custoUnitario;
+
+    @OneToMany(mappedBy = "itemPedido", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<ItemPedidoComponente> componentes = new ArrayList<>();
 
 }

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#000000">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('chama.theme.v1')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script>
+<title>Chama Delivery | Financeiro</title><link rel="icon" href="assets/img/chama-garrafa.png">
+<link rel="stylesheet" href="assets/admin.css?v=095"><link rel="stylesheet" href="assets/panel-theme.css?v=075">
+<link rel="stylesheet" href="assets/admin-hub.css?v=095"><link rel="stylesheet" href="assets/admin-financeiro.css?v=1"></head>
+<body class="admin-module">
+<header class="topbar"><a href="/" aria-label="Ir à loja"><img src="assets/img/chama-garrafa.png" width="38" height="45" alt=""></a>
+<div><strong>CHAMA <span>DELIVERY</span></strong><small>Central administrativa · Financeiro</small></div>
+<div class="theme-controls"><button id="themeToggle" class="panel-theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Alternar tema"><span class="panel-theme-symbol" aria-hidden="true">☀</span><span class="panel-switch-track" aria-hidden="true"><span class="panel-switch-thumb"></span></span></button><a class="back" href="/admin.html">← Central</a></div></header>
+<nav class="admin-nav" aria-label="Áreas administrativas"><a class="admin-nav-home" href="/admin.html">▦ Central administrativa</a><a href="/admin-pedidos.html">Pedidos</a><a href="/admin-produtos.html">Produtos e estoque</a><a href="/admin-motoboys.html">Motoboys</a><a href="/admin-frete.html">Frete</a><a href="/admin-financeiro.html" aria-current="page">Financeiro</a><a href="/admin-conta.html">Minha conta</a></nav>
+<main class="page">
+<section class="panel" id="loginBox"><h1>Financeiro · acesso ADMIN</h1><p>Entre com uma conta administradora para visualizar os dados da adega.</p>
+<form id="loginForm"><label>E-mail<input id="email" type="email" required autocomplete="username"></label><label>Senha<input id="senha" type="password" required autocomplete="current-password"></label><button type="submit">Entrar</button></form><p id="loginError" role="alert" class="error"></p></section>
+<section id="dashboard" hidden>
+<div class="heading finance-heading"><div><p class="admin-kicker">GESTÃO FINANCEIRA</p><h1>Resultados do Chama Delivery</h1><p>Vendas pagas, compras de estoque e evolução mês a mês.</p></div><div class="finance-actions"><label for="financeMonth">Mês de referência<input id="financeMonth" type="month"></label><button id="reloadFinance" class="secondary" type="button">↻ Atualizar</button><button id="logoutBtn" class="secondary" type="button">Sair</button></div></div>
+<p id="financeNotice" class="notice" role="status" aria-live="polite"></p>
+<div class="finance-kpis" aria-live="polite">
+<div class="finance-kpi"><small>Recebido · total dos pedidos</small><strong id="kpiReceived">—</strong><span>Inclui frete recebido</span></div>
+<div class="finance-kpi"><small>Vendas de produtos</small><strong id="kpiSales">—</strong><span>Sem o valor de frete</span></div>
+<div class="finance-kpi"><small>Compras para estoque</small><strong id="kpiPurchases">—</strong><span>Saídas cadastradas no mês</span></div>
+<div class="finance-kpi"><small>Lucro bruto estimado</small><strong id="kpiProfit">—</strong><span>Produtos vendidos menos custo das mercadorias</span></div>
+</div>
+<div class="finance-chart-grid">
+<section class="finance-box"><h2>Últimos 6 meses</h2><p>Comparativo de recebimentos e compras de estoque (valores em R$).</p><div class="finance-legend"><span><i class="legend-sales"></i> Recebimentos</span><span><i class="legend-purchases"></i> Compras de estoque</span></div><div id="financeChart" class="finance-chart" role="img" aria-label="Gráfico de recebimentos e compras de estoque dos últimos seis meses"></div></section>
+<section class="finance-box"><h2>De onde vem o resultado?</h2><p>Composição das vendas de produtos no mês selecionado.</p><div id="financeComposition" class="finance-composition"></div><p class="finance-footnote">Lucro bruto não é lucro líquido: não desconta frete pago aos motoboys, taxas do Mercado Pago, impostos, aluguel ou outros gastos.</p></section>
+</div>
+<div class="finance-chart-grid">
+<section class="finance-box"><h2>Registrar compra de estoque</h2><p>Ao registrar a compra, o estoque é atualizado automaticamente e o gasto entra no mês.</p>
+<form id="financePurchaseForm" class="finance-form"><label>Produto<select id="purchaseProduct" required><option value="">Carregando produtos...</option></select></label><label>Quantidade comprada<input id="purchaseQty" type="number" step="1" min="1" max="1000000" required placeholder="Ex.: 24"></label><label>Custo por unidade (R$)<input id="purchaseUnitCost" type="number" step="0.01" min="0" max="9999999.99" required placeholder="Ex.: 4.50"></label><button id="purchaseSave" type="submit">Registrar compra e adicionar ao estoque</button></form>
+<p class="finance-footnote">Use este formulário para compras reais de estoque. Não repita um lançamento ao atualizar a tela.</p></section>
+<section class="finance-box"><h2>Custo do estoque existente</h2><p>Para produtos cadastrados antes do Financeiro, informe o custo médio atual sem criar uma compra fictícia.</p>
+<form id="financeCostForm" class="finance-form"><label>Produto<select id="costProduct" required><option value="">Carregando produtos...</option></select></label><label>Custo médio atual por unidade (R$)<input id="initialCost" type="number" step="0.01" min="0" max="9999999.99" required placeholder="Ex.: 4.50"></label><button id="costSave" type="submit" class="secondary">Salvar custo para próximas vendas</button></form>
+<p class="finance-footnote">Esse valor não altera o custo de pedidos antigos. Se você não souber o custo das vendas históricas, elas ficarão com lucro indisponível.</p></section>
+</div>
+<section class="finance-box finance-purchases"><h2>Compras registradas no mês</h2><div class="finance-table-wrap"><table><thead><tr><th>Data</th><th>Produto</th><th>Quantidade</th><th>Custo unitário</th><th>Total</th></tr></thead><tbody id="purchaseRows"><tr><td colspan="5">Carregando...</td></tr></tbody></table></div></section>
+</section></main><footer>Chama Delivery · Financeiro em homologação · Acesso exclusivo a ADMIN</footer>
+<script src="assets/panel-theme.js?v=075" defer></script><script src="assets/admin-financeiro.js?v=1" defer></script>
+</body></html>

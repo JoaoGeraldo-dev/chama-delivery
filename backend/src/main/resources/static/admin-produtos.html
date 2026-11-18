@@ -3,21 +3,28 @@
 <script>try{document.documentElement.dataset.theme=localStorage.getItem('chama.theme.v1')==='light'?'light':'dark'}catch(e){document.documentElement.dataset.theme='dark'}</script><title>Chama Delivery | Produtos e estoque</title><link rel="icon" href="assets/img/chama-garrafa.png"><link rel="stylesheet" href="assets/admin.css?v=095"><link rel="stylesheet" href="assets/panel-theme.css?v=075"><link rel="stylesheet" href="assets/admin-hub.css?v=095"></head>
 <body class="admin-module" data-module="produtos">
 <header class="topbar"><a href="/" aria-label="Voltar à loja"><img src="assets/img/chama-garrafa.png" alt="" width="38" height="45"></a><div><strong>CHAMA <span>DELIVERY</span></strong><small>Gestão de pedidos · ambiente de desenvolvimento</small></div><div class="theme-controls"><button id="themeToggle" class="panel-theme-toggle" type="button" role="switch" aria-checked="false" aria-label="Ativar tema claro" title="Alternar tema claro e escuro"><span class="panel-theme-symbol" aria-hidden="true">☀</span><span class="panel-switch-track" aria-hidden="true"><span class="panel-switch-thumb"></span></span></button><a class="back" href="/">← Voltar à loja</a></div></header>
-<nav class="admin-nav" aria-label="Áreas administrativas"><a class="admin-nav-home" href="/admin.html">▦ Central administrativa</a><a href="/admin-pedidos.html" data-link-module="pedidos">Pedidos</a><a href="/admin-produtos.html" data-link-module="produtos" aria-current="page">Produtos e estoque</a><a href="/admin-motoboys.html" data-link-module="motoboys">Motoboys</a><a href="/admin-frete.html" data-link-module="frete">Frete</a><a href="/admin-conta.html">Minha conta</a></nav>
+<nav class="admin-nav" aria-label="Áreas administrativas"><a class="admin-nav-home" href="/admin.html">▦ Central administrativa</a><a href="/admin-pedidos.html" data-link-module="pedidos">Pedidos</a><a href="/admin-produtos.html" data-link-module="produtos" aria-current="page">Produtos e estoque</a><a href="/admin-motoboys.html" data-link-module="motoboys">Motoboys</a><a href="/admin-frete.html" data-link-module="frete">Frete</a><a href="/admin-financeiro.html">Financeiro</a><a href="/admin-conta.html">Minha conta</a></nav>
 <main class="page">
 <section class="panel" id="loginBox"><h1>Painel do administrador</h1><p>Entre com sua conta ADMIN para consultar e atualizar os pedidos. Não compartilhe seu token.</p><form id="loginForm"><label>E-mail<input type="email" id="email" required autocomplete="username" placeholder="admin@exemplo.com"></label><label>Senha<input type="password" id="senha" required autocomplete="current-password"></label><button type="submit">Entrar como ADMIN</button></form><p id="loginError" class="error" role="alert"></p></section>
-<section id="dashboard" hidden><div class="heading"><div><h1>Produtos e estoque</h1><p>Gerencie bebidas, imagens, categorias, disponibilidade e preços.</p></div><div class="actions"><button id="refreshBtn" type="button" class="secondary">↻ Atualizar</button><button id="logoutBtn" type="button" class="secondary">Sair</button></div></div><div class="stats"><div class="stat"><small>Total listado</small><strong id="totalOrders">0</strong></div><div class="stat"><small>Pendentes</small><strong id="pendingOrders">0</strong></div><div class="stat"><small>Em andamento</small><strong id="activeOrders">0</strong></div></div><div class="order-filter"><label><input type="checkbox" id="showCanceled"> Ver cancelados (histórico)</label><small id="canceledCount">0 cancelados ocultos</small></div>
+<section id="dashboard" hidden><div class="heading"><div><h1>Produtos e estoque</h1><p>Gerencie bebidas e combos, composição dos kits, disponibilidade e preços.</p></div><div class="actions"><button id="refreshBtn" type="button" class="secondary">↻ Atualizar</button><button id="logoutBtn" type="button" class="secondary">Sair</button></div></div><div class="stats"><div class="stat"><small>Total listado</small><strong id="totalOrders">0</strong></div><div class="stat"><small>Pendentes</small><strong id="pendingOrders">0</strong></div><div class="stat"><small>Em andamento</small><strong id="activeOrders">0</strong></div></div><div class="order-filter"><label><input type="checkbox" id="showCanceled"> Ver cancelados (histórico)</label><small id="canceledCount">0 cancelados ocultos</small></div>
 
 <section class="inventory" id="produtos-admin" aria-labelledby="inventoryTitle">
-  <div class="heading"><div><h2 id="inventoryTitle">Produtos e estoque</h2><p>Cadastre bebidas, preços, fotos e categorias sem abrir o MySQL. Produtos com histórico não podem ser excluídos; use Desativar para ocultá-los da loja.</p></div><button type="button" id="refreshProducts" class="secondary">↻ Atualizar catálogo</button></div>
+  <div class="heading"><div><h2 id="inventoryTitle">Produtos e estoque</h2><p>Cadastre bebidas e combos com composição, preços e fotos sem abrir o MySQL. Produtos com histórico não podem ser excluídos; use Desativar para ocultá-los da loja.</p></div><button type="button" id="refreshProducts" class="secondary">↻ Atualizar catálogo</button></div>
   <div class="inventory-stats" aria-live="polite"><div><small>Produtos</small><strong id="productTotal">—</strong></div><div><small>Ativos</small><strong id="productActive">—</strong></div><div><small>Sem estoque</small><strong id="productOut">—</strong></div></div>
   <details class="inventory-editor" id="productEditor" open>
     <summary><strong id="productFormTitle">Cadastrar novo produto</strong> <span class="subtle">Clique para abrir ou fechar</span></summary>
     <form id="productForm" class="product-form">
-      <label>Nome da bebida<input id="productName" maxlength="120" required placeholder="Ex.: Guaraná Antarctica 350ml"></label>
+      <label>Nome da bebida ou combo<input id="productName" maxlength="120" required placeholder="Ex.: Guaraná Antarctica 350ml"></label>
       <label>Categoria<select id="productCategory" required><option value="">Carregando...</option></select></label>
       <label>Preço (R$)<input id="productPrice" type="number" step="0.01" min="0" max="9999999.99" required placeholder="7.99"></label>
       <label id="initialStockWrap">Estoque inicial<input id="productStock" type="number" min="0" max="100000000" step="1" value="0" required></label>
+      <fieldset class="combo-editor wide-field" id="comboEditor" hidden>
+        <legend>Montagem do combo (estoque automático)</legend>
+        <p>Selecione pelo menos duas bebidas diferentes. Cada venda desconta essas quantidades do estoque físico. O preço acima é o valor <strong>total de um combo</strong>.</p>
+        <div id="comboItems" class="combo-composition"></div>
+        <button type="button" class="secondary" id="addComboItem">+ Adicionar bebida ao combo</button>
+        <p class="combo-help">Para cadastrar combos, selecione a categoria <strong>Combos</strong> (crie-a abaixo, se necessário). O estoque de kits disponíveis será calculado automaticamente.</p>
+      </fieldset>
       <label class="wide-field">Descrição<input id="productDescription" maxlength="1500" placeholder="Tamanho, embalagem e detalhes"></label>
       <label>Possui álcool?<select id="productAlcohol" required><option value="true">Sim — produto alcoólico</option><option value="false">Não — sem álcool</option></select></label>
       <label class="active-field"><input id="productEnabled" type="checkbox" checked> Produto ativo na loja</label>
@@ -29,7 +36,7 @@
   <div class="notice" id="productNotice" role="status" aria-live="polite"></div>
   <div class="inventory-toolbar"><label for="productSearch">Pesquisar produtos<input type="search" id="productSearch" placeholder="Nome ou categoria"></label><label class="filter-inactive"><input id="productShowInactive" type="checkbox" checked> Mostrar inativos</label></div>
   <div id="productList" class="inventory-list"><p class="empty">Carregando produtos...</p></div>
-  <p class="zone-footnote">Ajustes de estoque são incrementais, evitando sobrescrever vendas simultâneas. No Render Free, use links HTTPS do Cloudinary para as fotos dos produtos. Upload direto exige disco persistente.</p>
+  <p class="zone-footnote">Ajustes de estoque são incrementais, evitando sobrescrever vendas simultâneas. Fotos enviadas exigem armazenamento persistente; links HTTPS podem ser usados enquanto testamos localmente.</p>
 </section>
 
 <div id="notice" class="notice" role="status" aria-live="polite"></div><div id="orders" class="orders"></div>
@@ -59,5 +66,5 @@
   <p class="zone-footnote">Versão de testes: as zonas determinam apenas o preço fixo por bairro/cidade/UF, não distância, rota nem tempo de entrega.</p>
 </section></section>
 </main><footer>Chama Delivery • Painel em desenvolvimento. Não utilize como sistema comercial sem homologação.</footer>
-<script src="assets/panel-theme.js?v=075" defer></script><script src="assets/admin.js?v=096" defer></script>
+<script src="assets/panel-theme.js?v=075" defer></script><script src="assets/admin.js?v=106" defer></script>
 </body></html>

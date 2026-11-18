@@ -1,0 +1,33 @@
+CHAMA DELIVERY - CORRECAO DE AUTENTICACAO DO WEBHOOK (MERCADO PAGO)
+
+Conteudo:
+  src/main/java/com/chamadelivery/backend/service/MercadoPagoWebhookValidator.java
+  src/test/java/com/chamadelivery/backend/service/MercadoPagoWebhookValidatorTest.java
+
+Este pacote NAO substitui todo o projeto. Os arquivos foram preparados a partir
+ da ultima copia de projeto anexada nesta conversa (notificacoes/email/local).
+Preserva o controller, a consulta autenticada da order no Mercado Pago e
+regras financeiras existentes. Seu codigo local pode ter diferencas posteriores.
+
+CORRECOES:
+  - Timestamp de 10 digitos e interpretado como segundos.
+  - Timestamp de 13 digitos e interpretado como milissegundos.
+  - O texto original do timestamp fica inalterado no HMAC.
+  - Ausencia do header x-request-id omite o par na string assinada.
+  - Logs de rejeicao mostram somente o motivo, NUNCA a assinatura ou chave.
+
+PASSOS (no branch feature/financeiro-mercado-pago):
+1. Pare Spring Boot (Ctrl+C); mantenha o Cloudflare em execucao.
+2. Faca backup dos 2 arquivos Java do seu projeto.
+3. Copie os 2 arquivos deste pacote para as mesmas pastas dentro de backend.
+4. Do diretorio backend, execute: .\mvnw.cmd -Dtest=MercadoPagoWebhookValidatorTest test
+5. Se os testes passarem, inicie novamente pelo script scripts/iniciar-teste-local.ps1.
+6. Simule o mesmo evento Order (Mercado Pago) no painel do provedor.
+7. Se continuar 401, veja o log sanitizado:
+   segredo_nao_configurado / x_signature_ausente / timestamp_fora_da_janela /
+   timestamp_ausente_ou_formato_invalido / hmac_divergente etc.
+8. Em caso de HTTP 200, valide ainda o status do pagamento no banco local.
+
+Nunca compartilhe MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET ou o valor de x-signature.
+A validacao HMAC NAO foi desativada. Nunca aplique esta versao diretamente
+em producao sem a bateria completa de testes e revisao das regras de seguranca.

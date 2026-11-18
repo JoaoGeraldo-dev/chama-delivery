@@ -17,6 +17,15 @@ public class PedidoService {
     private final UsuarioRepository usuarios;
     private final EntregaService entregas;
     private final AsaasSandboxService asaas;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+    private NotificacoesService notificacoes;
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setNotificacoes(NotificacoesService notificacoes) { this.notificacoes = notificacoes; }
+    private void avisar(Pedido p, TipoNotificacao tipo) {
+        if (notificacoes != null) notificacoes.registrar(p, tipo);
+    }
     public PedidoService(PedidoRepository pedidos, ProdutoRepository produtos, UsuarioRepository usuarios,
                          EntregaService entregas, AsaasSandboxService asaas) {
         this.pedidos = pedidos; this.produtos = produtos; this.usuarios = usuarios; this.entregas=entregas; this.asaas=asaas;
@@ -67,7 +76,8 @@ public class PedidoService {
         Optional<Pedido> existente = pedidos.findByUsuarioIdAndCheckoutToken(comprador.getId(), token);
         if (existente.isPresent()) return resposta(existente.get());
         // Um Pix só poderá ser solicitado quando o provedor estiver conectado no Sandbox.
-        if (body.formaPagamento() == FormaPagamento.MERCADO_PAGO)
+        if (body.formaPagamento() == FormaPagamento.MERCADO_PAGO ||
+            body.formaPagamento() == FormaPagamento.MERCADO_PAGO_PIX)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "Use /pedidos/checkout-mercadopago para pagamento online");
         if (body.formaPagamento() == FormaPagamento.PIX && !asaas.habilitado())
@@ -96,7 +106,8 @@ public class PedidoService {
         Pedido pedido = pedidos.findByIdForUpdate(id).orElseThrow(() ->
             new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado"));
         if (pedido.getFormaPagamento() == null || pedido.getFormaPagamento() == FormaPagamento.PIX ||
-            pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO)
+            pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO ||
+            pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO_PIX)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Pagamento não pode ser confirmado manualmente neste pedido");
         if (pedido.getStatus() == PedidoStatus.CANCELADO)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Pedido cancelado");
@@ -106,7 +117,9 @@ public class PedidoService {
         // O ADMIN deve confirmar o recebimento real na maquininha ou do dinheiro.
         pedido.setStatusPagamento(StatusPagamento.PAGO);
         pedido.setPagamentoEm(LocalDateTime.now());
-        return resposta(pedidos.saveAndFlush(pedido));
+        PedidoResponseDTO dto = resposta(pedidos.saveAndFlush(pedido));
+        avisar(pedido, TipoNotificacao.PAGAMENTO_APROVADO);
+        return dto;
     }
 
     private PedidoResponseDTO criarInterno(String email, PedidoRequestDTO dto, Long enderecoId) {
@@ -130,28 +143,80 @@ public class PedidoService {
         pedido.setUsuario(usuario);
         pedido.setStatus(PedidoStatus.PENDENTE);
         pedido.setDataCriacao(LocalDateTime.now());
+        // Levantamento da receita ANTES de consumir estoque, incluindo produtos vendidos avulsos.
+        // Quantidades de uma mesma bebida são somadas mesmo se ela aparecer em combos diferentes.
+        Map<Long, Produto> catalogo = new TreeMap<>();
+        Map<Long, Integer> consumos = new TreeMap<>();
+        for (var entrada : quantidades.entrySet()) {
+            Produto produto = produtos.findById(entrada.getKey()).orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+            catalogo.put(entrada.getKey(), produto);
+            int quantidade = entrada.getValue();
+            if (!Boolean.TRUE.equals(produto.getAtivo()) || produto.getPreco() == null ||
+                    produto.getPreco().signum() < 0)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Produto indisponível");
+            if (produto.isRestritoMaioridade() && !UsuarioService.maiorDeIdade(usuario.getDataNascimento()))
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                        "Produto exclusivo para maiores de 18 anos: " + produto.getNome());
+            if (produto.isCombo()) {
+                if (produto.getComboComponentes() == null || produto.getComboComponentes().size() < 2)
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Combo sem composição válida");
+                for (ComboComponente parte : produto.getComboComponentes()) {
+                    int unid;
+                    try { unid = Math.multiplyExact(quantidade, parte.getQuantidade());
+                          consumos.merge(parte.getProduto().getId(), unid, Math::addExact); }
+                    catch (ArithmeticException ex) {throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantidade excessiva");}
+                }
+            } else {
+                try { consumos.merge(produto.getId(), quantidade, Math::addExact); }
+                catch (ArithmeticException ex) {throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Quantidade excessiva");}
+            }
+        }
+        // Locks sobre todas as bebidas físicas em ordem crescente: evita venda concorrente e estoque negativo.
+        Map<Long, Produto> bloqueados = new TreeMap<>();
+        for (var consumo : consumos.entrySet()) {
+            Produto p = produtos.findByIdForUpdate(consumo.getKey()).orElseThrow(() ->
+                    new ResponseStatusException(HttpStatus.NOT_FOUND, "Bebida não encontrada"));
+            // A leitura anterior pode ter criado um snapshot REPEATABLE READ no MySQL.
+            // Recarregar COM lock faz uma current read (FOR UPDATE), evitando estoque antigo
+            // na segunda transacao concorrente. Nunca usar refresh simples aqui.
+            if (entityManager != null)
+                entityManager.refresh(p, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            if (p.isCombo() || !Boolean.TRUE.equals(p.getAtivo()) || p.getEstoque() == null)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Produto indisponível: " + p.getNome());
+            // Guarda final NO BANCO: mesmo duas transações concorrentes só podem
+            // decrementar se ainda existir estoque suficiente após a espera pelo lock.
+            int linhasAfetadas = produtos.debitarEstoqueSeDisponivel(p.getId(), consumo.getValue());
+            if (linhasAfetadas != 1)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Estoque insuficiente: " + p.getNome());
+            // UPDATE JPQL ignora o contexto de persistência; sincronizar a entidade
+            // gerenciada evita uma escrita posterior baseada no valor antigo.
+            if (entityManager != null)
+                entityManager.refresh(p, jakarta.persistence.LockModeType.PESSIMISTIC_WRITE);
+            bloqueados.put(p.getId(), p);
+        }
         List<ItemPedido> itens = new ArrayList<>();
         BigDecimal total = BigDecimal.ZERO;
         for (var entrada : quantidades.entrySet()) {
-            Produto produto = produtos.findByIdForUpdate(entrada.getKey()).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto não encontrado"));
+            Produto produto = catalogo.get(entrada.getKey());
             int quantidade = entrada.getValue();
-            // Confere TODOS os produtos também na API: UI/Postman não podem contornar a regra.
-            if (produto.isRestritoMaioridade() && !UsuarioService.maiorDeIdade(usuario.getDataNascimento())) {
-                throw new ResponseStatusException(HttpStatus.FORBIDDEN,
-                        "Bebidas alcoólicas são exclusivas para maiores de 18 anos: " + produto.getNome());
-            }
-            if (!Boolean.TRUE.equals(produto.getAtivo()) || produto.getPreco() == null || produto.getPreco().signum() < 0)
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Produto indisponível");
-            if (produto.getEstoque() == null || produto.getEstoque() < quantidade)
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "Estoque insuficiente: " + produto.getNome());
             ItemPedido item = new ItemPedido();
             item.setPedido(pedido); item.setProduto(produto);
             item.setQuantidade(quantidade); item.setPrecoUnitario(produto.getPreco());
+            item.setCustoUnitario(produto.getCustoUnitario());
+            if (produto.isCombo()) {
+                for (ComboComponente parte : produto.getComboComponentes()) {
+                    ItemPedidoComponente foto = new ItemPedidoComponente();
+                    foto.setItemPedido(item);
+                    foto.setProduto(bloqueados.get(parte.getProduto().getId()));
+                    foto.setQuantidade(Math.multiplyExact(quantidade, parte.getQuantidade()));
+                    item.getComponentes().add(foto);
+                }
+            }
             itens.add(item);
             total = total.add(produto.getPreco().multiply(BigDecimal.valueOf(quantidade)));
-            produto.setEstoque(produto.getEstoque() - quantidade);
         }
+        // Estoque já foi debitado via UPDATE condicional no banco, sem dupla baixa.
         pedido.setItens(itens);
         pedido.setSubtotal(total);
         if (enderecoId != null) {
@@ -192,8 +257,18 @@ public class PedidoService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Pedido finalizado não pode mudar de status");
         if (destino == PedidoStatus.CANCELADO) {
             // Repõe estoque uma única vez; status CANCELADO impede cancelamento repetido.
-            Map<Long,Integer> devolver = pedido.getItens().stream().collect(Collectors.toMap(
-                i -> i.getProduto().getId(), ItemPedido::getQuantidade, Integer::sum));
+            Map<Long,Integer> devolver = new TreeMap<>();
+            for (ItemPedido item : pedido.getItens()) {
+                if (item.getComponentes() != null && !item.getComponentes().isEmpty()) {
+                    for (ItemPedidoComponente parte : item.getComponentes())
+                        devolver.merge(parte.getProduto().getId(), parte.getQuantidade(), Math::addExact);
+                } else if (!item.getProduto().isCombo()) {
+                    devolver.merge(item.getProduto().getId(), item.getQuantidade(), Math::addExact);
+                } else {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,
+                            "Combo antigo sem fotografia de estoque. Revisão manual necessária");
+                }
+            }
             for (var e : new TreeMap<>(devolver).entrySet()) {
                 Produto produto = produtos.findByIdForUpdate(e.getKey()).orElseThrow(() ->
                     new ResponseStatusException(HttpStatus.NOT_FOUND, "Produto do pedido não encontrado"));
@@ -201,7 +276,8 @@ public class PedidoService {
             }
         } else {
             if ((pedido.getFormaPagamento() == FormaPagamento.PIX ||
-                 pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO) &&
+                 pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO ||
+                 pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO_PIX) &&
                 pedido.getStatusPagamento() != StatusPagamento.PAGO)
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"Aguarde a confirmação do Pix");
             // Quem confirma a chegada é somente o entregador atribuído, após a checagem necessária.
@@ -226,10 +302,21 @@ public class PedidoService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Transição de status inválida");
         }
         if (destino == PedidoStatus.CANCELADO && pedido.getStatusPagamento() != null) {
-            pedido.setStatusPagamento(pedido.getStatusPagamento() == StatusPagamento.PAGO
+            pedido.setStatusPagamento(
+                    pedido.getStatusPagamento() == StatusPagamento.PAGO ||
+                    pedido.getStatusPagamento() == StatusPagamento.REEMBOLSO_PENDENTE
                     ? StatusPagamento.REEMBOLSO_PENDENTE : StatusPagamento.CANCELADO);
         }
         pedido.setStatus(destino);
-        return resposta(pedidos.saveAndFlush(pedido));
+        PedidoResponseDTO dto = resposta(pedidos.saveAndFlush(pedido));
+        TipoNotificacao tipo = switch (destino) {
+            case CONFIRMADO -> TipoNotificacao.PEDIDO_CONFIRMADO;
+            case EM_PREPARO -> TipoNotificacao.EM_PREPARO;
+            case SAIU_PARA_ENTREGA -> TipoNotificacao.SAIU_PARA_ENTREGA;
+            case CANCELADO -> TipoNotificacao.CANCELADO;
+            default -> null;
+        };
+        if (tipo != null) avisar(pedido, tipo);
+        return dto;
     }
 }

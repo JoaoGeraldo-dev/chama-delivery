@@ -1,0 +1,22 @@
+CHAMA DELIVERY - VERIFICADOR AUTOMATICO SEGURO
+
+1. Faça backup do projeto, caso ainda não tenha feito.
+2. Extraia o ZIP na raiz do chama-delivery. Ele cria somente
+   VERIFICAR-CHAMA-LOCAL-SEGURO.ps1; nao substitui codigo Java ou HTML.
+3. Abra um terminal PowerShell no IntelliJ e execute:
+
+cd "C:\Users\João Geraldo\Documents\GitHub\chama-delivery"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\VERIFICAR-CHAMA-LOCAL-SEGURO.ps1
+
+4. Veja o resumo. O relatorio sem chaves sera salvo em:
+   backend\target\relatorio-verificacao-local-segura.txt
+
+OBSERVACOES:
+- O script nao cria/apaga banco, nao faz compras, nao muda credenciais.
+- Ele remove CHAMA_TEST_DB_URL somente do processo de verificacao, para
+  manter testes destrutivos com create-drop desativados.
+- Se existir teste create-drop sem guarda de opt-in, interrompe por seguranca.
+- Os testes do Maven ainda podem falhar; copie SOMENTE o resumo ou trecho
+  pertinente da falha, nunca arquivos privados de configuracao.
+- Esta verificacao NAO substitui homologar Pix quitado, reembolsos e
+  envio de emails reais nem testar concorrencia em banco descartavel.

@@ -34,7 +34,7 @@ class CheckoutSegurancaTest {
         verifyNoInteractions(service);
     }
 
-    @Test void mercadoPagoPausadoNaoCriaPreferenciaNemPedido() {
+    @Test void mercadoPagoPausadoNaoCriaOrderNemPedido() {
         MercadoPagoApi api = mock(MercadoPagoApi.class);
         PedidoService pedidosService = mock(PedidoService.class);
         PedidoRepository pedidos = mock(PedidoRepository.class);
@@ -48,7 +48,7 @@ class CheckoutSegurancaTest {
                 () -> mp.checkout("cliente@teste.local", dto));
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, erro.getStatusCode());
         verifyNoInteractions(pedidosService, pedidos, usuarios);
-        verify(api, never()).criarPreferencia(anyMap(), anyString());
+        verify(api, never()).criarOrder(anyMap(), anyString());
     }
 
     @Test void mercadoPagoPausadoNaoRetomaCobranca() {

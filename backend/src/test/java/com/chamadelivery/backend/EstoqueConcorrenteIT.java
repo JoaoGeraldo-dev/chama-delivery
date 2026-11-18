@@ -44,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Não executa por padrão em mvn test.
  */
 @EnabledIfEnvironmentVariable(named = "CHAMA_TEST_DB_URL", matches = ".+chama_delivery_teste.*")
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.MOCK)
 class EstoqueConcorrenteIT {
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {

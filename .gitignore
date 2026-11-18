@@ -28,3 +28,6 @@ replay_pid*
 **/src/main/resources/application-local.properties
 **/.env
 **/.env.*
+
+# Segredos de testes locais (gerados no computador)
+**/.chama-local-secrets.properties

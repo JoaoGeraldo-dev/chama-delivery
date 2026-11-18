@@ -13,10 +13,13 @@ public class PixController {
     private final PixPagamentoService pix;
     private final com.chamadelivery.backend.service.MercadoPagoService mp;
     private final boolean checkoutHabilitado;
+    private final com.chamadelivery.backend.service.MercadoPagoPixService mpPix;
     public PixController(PixPagamentoService pix,
                          com.chamadelivery.backend.service.MercadoPagoService mp,
+                         com.chamadelivery.backend.service.MercadoPagoPixService mpPix,
                          @Value("${chama.checkout.enabled:true}") boolean checkoutHabilitado) {
         this.mp=mp;
+        this.mpPix=mpPix;
         this.pix=pix;
         this.checkoutHabilitado=checkoutHabilitado;
     }
@@ -24,7 +27,9 @@ public class PixController {
     public Map<String,Boolean> configuracao() {
         return Map.of("pixSandboxHabilitado",pix.sandboxHabilitado(),
                 "checkoutHabilitado",checkoutHabilitado,
-                "mercadoPagoHabilitado",mp.disponivel());
+                "mercadoPagoHabilitado",mp.disponivel(),
+                "mercadoPagoTeste",mp.emTeste(),
+                "mercadoPagoPixHabilitado",mpPix.disponivel());
     }
     @PostMapping("/pedidos/{id}/pix")
     public PixResponseDTO iniciar(@PathVariable Long id, @Valid @RequestBody PixRequestDTO body,

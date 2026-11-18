@@ -22,6 +22,12 @@ public class MercadoPagoService {
     private final PedidoRepository pedidos;
     private final UsuarioRepository usuarios;
     private final boolean checkoutEnabled;
+    private NotificacoesService notificacoes;
+    @org.springframework.beans.factory.annotation.Autowired
+    public void setNotificacoes(NotificacoesService notificacoes) { this.notificacoes = notificacoes; }
+    private void avisar(Pedido p, TipoNotificacao tipo) {
+        if (notificacoes != null) notificacoes.registrar(p, tipo);
+    }
 
     public MercadoPagoService(MercadoPagoApi api, PedidoService pedidosService, PedidoRepository pedidos,
                              UsuarioRepository usuarios,
@@ -30,6 +36,14 @@ public class MercadoPagoService {
         this.checkoutEnabled=checkoutEnabled;
     }
     public boolean disponivel() {return checkoutEnabled && api.configurado();}
+    public boolean emTeste() {return api.sandbox();}
+    private static String chaveIdempotente(String operacao, Long pedidoId) {
+        return UUID.nameUUIDFromBytes(("chama:" + operacao + ":" + pedidoId)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)).toString();
+    }
+    static boolean orderNova(String id) {
+        return id != null && id.matches("ORD[A-Za-z0-9_-]{1,97}");
+    }
     static boolean urlDoMercadoPago(String url) {
         try {
             java.net.URI uri=java.net.URI.create(url);
@@ -71,31 +85,33 @@ public class MercadoPagoService {
         if (pedido.getFormaPagamento()!=FormaPagamento.MERCADO_PAGO || pedido.getStatus()==PedidoStatus.CANCELADO ||
             pedido.getStatusPagamento()!=StatusPagamento.AGUARDANDO_MP)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Pedido incompatível, cancelado ou já pago");
-        if (pedido.getMpCheckoutUrl()==null) {
-            String url=api.urlPublica();
-            Map<String,Object> preference=new LinkedHashMap<>();
-            preference.put("items",List.of(Map.of("title","Pedido Chama Delivery #"+pedido.getId()+" (itens e entrega)",
-                    "quantity",1,"unit_price",pedido.getTotal(),"currency_id","BRL")));
-            preference.put("external_reference","CHAMA-MP-"+pedido.getId());
-            preference.put("payer",Map.of("email",comprador.getEmail()));
-            preference.put("back_urls",Map.of(
-                    "success",url+"/?mp_return=success&pedido="+pedido.getId(),
-                    "failure",url+"/?mp_return=failure&pedido="+pedido.getId(),
-                    "pending",url+"/?mp_return=pending&pedido="+pedido.getId()));
-            preference.put("auto_return","approved");
-            preference.put("notification_url",url+"/webhooks/mercadopago");
-            // Impedir boleto/offline: somente formas digitais aprovadas pelo Mercado Pago.
-            preference.put("payment_methods",Map.of("excluded_payment_types",List.of(Map.of("id","ticket"))));
-            preference.put("metadata",Map.of("chama_pedido_id",pedido.getId()));
-            JsonNode result=api.criarPreferencia(preference,"chama-preferencia-"+pedido.getId());
-            String checkout=result.path(api.sandbox()?"sandbox_init_point":"init_point").asText();
-            // Em sandbox, NUNCA fazer fallback silencioso para checkout potencialmente produtivo.
-            if (!urlDoMercadoPago(checkout))
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Mercado Pago não retornou checkout válido");
-            String preferenceId=result.path("id").asText();
-            if (preferenceId.isBlank())
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Preferência sem identificador");
-            pedido.setMpPreferenciaId(preferenceId);
+        if (pedido.getMpCheckoutUrl() == null) {
+            // Uma order por checkoutToken; a chave UUID evita cobranças duplicadas no retry.
+            String url = api.urlPublica();
+            String total = pedido.getTotal().setScale(2, java.math.RoundingMode.UNNECESSARY).toPlainString();
+            Map<String,Object> order = new LinkedHashMap<>();
+            order.put("type", "online");
+            order.put("processing_mode", "manual");
+            order.put("total_amount", total);
+            order.put("external_reference", "CHAMA-MP-" + pedido.getId());
+            order.put("payer", Map.of("email", comprador.getEmail()));
+            order.put("items", List.of(Map.of(
+                    "title", "Pedido Chama Delivery #" + pedido.getId() + " (itens e entrega)",
+                    "quantity", 1, "unit_price", total)));
+            order.put("config", Map.of("online", Map.of(
+                    "success_url", url + "/?mp_return=success&pedido=" + pedido.getId(),
+                    "failure_url", url + "/?mp_return=failure&pedido=" + pedido.getId(),
+                    "pending_url", url + "/?mp_return=pending&pedido=" + pedido.getId(),
+                    "auto_return", "approved")));
+
+            JsonNode resposta = api.criarOrder(order, token);
+            String checkout = resposta.path("checkout_url").asText("");
+            String orderId = resposta.path("id").asText("");
+            if (!urlDoMercadoPago(checkout) || !orderNova(orderId))
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                        "Mercado Pago não retornou uma order válida");
+            // O nome da coluna legado é mantido para não alterar tabelas já existentes no Aiven.
+            pedido.setMpPreferenciaId(orderId);
             pedido.setMpCheckoutUrl(checkout);
             pedidos.saveAndFlush(pedido);
         }
@@ -122,87 +138,302 @@ public class MercadoPagoService {
 
     // Conciliação manual para testes e webhooks perdidos. Somente dono do pedido ou ADMIN.
     @Transactional
-    public Map<String,String> consultar(Long pedidoId,String email,boolean admin) {
-        Pedido p=pedidos.findByIdForUpdate(pedidoId).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado"));
+    public Map<String,String> consultar(Long pedidoId, String email, boolean admin) {
+        Pedido p = pedidos.findByIdForUpdate(pedidoId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
         if (!admin && !p.getUsuario().getEmail().equals(email))
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado");
-        if (p.getFormaPagamento()!=FormaPagamento.MERCADO_PAGO || p.getMpPreferenciaId()==null)
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"Pedido sem cobrança Mercado Pago");
-        JsonNode encontrados=api.pesquisarPorPedido(pedidoId).path("results");
-        if (encontrados.isArray()) for(JsonNode pagamento:encontrados) {
-            String id=pagamento.path("id").asText();
-            if (id.matches("[0-9]{1,30}"))
-                aplicarPagamentoVerificado(api.consultarPagamento(id),id);
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado");
+        if ((p.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+             p.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) || p.getMpPreferenciaId() == null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Pedido sem cobrança Mercado Pago");
+
+        if (orderNova(p.getMpPreferenciaId())) {
+            String id = p.getMpPreferenciaId();
+            aplicarOrderVerificada(api.consultarOrder(id), id);
+        } else {
+            // Somente pedidos antigos baseados em Preferences/Payments.
+            JsonNode encontrados = api.pesquisarPorPedido(pedidoId).path("results");
+            if (encontrados.isArray()) for (JsonNode pagamento : encontrados) {
+                String id = pagamento.path("id").asText();
+                if (id.matches("[0-9]{1,30}"))
+                    aplicarPagamentoVerificado(api.consultarPagamento(id), id);
+            }
         }
-        return Map.of("status",p.getStatusPagamento().name());
+        return Map.of("status", p.getStatusPagamento().name());
     }
 
-    /** Nunca confiar no redirect ou no status informado no POST do webhook. */
+    /** Conciliação interna periódica; não expõe um endpoint anônimo de consulta. */
     @Transactional
-    public void receberWebhook(String xSignature,String requestId,String paymentId) {
-        if (!api.configurado()) throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"MP indisponível");
-        MercadoPagoWebhookValidator.validar(xSignature,requestId,paymentId,api.webhookSecret());
-        JsonNode pagamento=api.consultarPagamento(paymentId); // origem do estado: API autenticada
-        aplicarPagamentoVerificado(pagamento,paymentId);
+    public void conciliarPedidoPendente(Long pedidoId) {
+        Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElse(null);
+        if (pedido == null || (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+                pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) ||
+                pedido.getMpPreferenciaId() == null ||
+                (pedido.getStatusPagamento() != StatusPagamento.AGUARDANDO_MP &&
+                 pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE)) return;
+        if (orderNova(pedido.getMpPreferenciaId())) {
+            String id = pedido.getMpPreferenciaId();
+            aplicarOrderVerificada(api.consultarOrder(id), id);
+        }
     }
 
-    public void aplicarPagamentoVerificado(JsonNode pagamento, String id) {
-        String referencia=pagamento.path("external_reference").asText();
+    /** A origem do estado é SEMPRE GET autenticado; nunca o corpo/redirect do webhook. */
+    @Transactional
+    public void receberWebhook(String tipo, String assinatura, String requestId, String dataId) {
+        if (!api.configurado())
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "MP indisponível");
+        MercadoPagoWebhookValidator.validar(assinatura, requestId, dataId, api.webhookSecret());
+        if ("order".equals(tipo)) {
+            aplicarOrderVerificada(api.consultarOrder(dataId), dataId);
+        } else if ("payment".equals(tipo) && dataId.matches("[0-9]{1,30}")) {
+            // Compatibilidade: eventos antigos já enviados pela API de Preferences.
+            aplicarPagamentoVerificado(api.consultarPagamento(dataId), dataId);
+        }
+    }
+
+    /**
+     * Conciliação de Orders: ID, referência, vendedor, moeda, valor e estado precisam bater.
+     * Executado dentro de transação com lock no pedido para ser idempotente.
+     */
+    void aplicarOrderVerificada(JsonNode order, String id) {
+        if (!orderNova(id) || !id.equals(order.path("id").asText())) return;
+        String referencia = order.path("external_reference").asText();
         if (!referencia.matches("CHAMA-MP-[0-9]{1,18}")) return;
         Long pedidoId;
-        try {pedidoId=Long.valueOf(referencia.substring("CHAMA-MP-".length()));}
-        catch(Exception e){return;}
-        Pedido pedido=pedidos.findByIdForUpdate(pedidoId).orElse(null);
-        if (pedido==null || pedido.getMpPreferenciaId()==null || pedido.getMpCheckoutUrl()==null)
-            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"Pedido ainda não disponível para conciliação");
-        if (pedido.getFormaPagamento()!=FormaPagamento.MERCADO_PAGO) return;
-        String recebida=pagamento.path("id").asText();
-        if (!recebida.equals(id) || !"BRL".equals(pagamento.path("currency_id").asText())) return;
+        try { pedidoId = Long.valueOf(referencia.substring("CHAMA-MP-".length())); }
+        catch (Exception e) { return; }
+        Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElse(null);
+        if (pedido == null || pedido.getMpPreferenciaId() == null || pedido.getMpCheckoutUrl() == null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Pedido ainda não disponível para conciliação");
+        if (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+                pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) return;
+        // NÃO aceitar uma order diferente, mesmo que indique o mesmo pedido na referência externa.
+        if (!id.equals(pedido.getMpPreferenciaId())) return;
+        if (!"online".equals(order.path("type").asText())) return;
+        // A resposta oficial da Orders API para Pix pode omitir currency; se vier,
+        // precisa ser BRL. Para cartão mantemos a checagem original estrita.
+        String moeda = order.path("currency").asText("");
+        if (pedido.getFormaPagamento() == FormaPagamento.MERCADO_PAGO_PIX) {
+            if (!moeda.isEmpty() && !"BRL".equals(moeda)) return;
+            if (!"automatic".equals(order.path("processing_mode").asText())) return;
+            JsonNode pagamentosPix = order.path("transactions").path("payments");
+            if (!pagamentosPix.isArray() || pagamentosPix.size() != 1 ||
+                    !"pix".equals(pagamentosPix.get(0).path("payment_method").path("id").asText()) ||
+                    !"bank_transfer".equals(pagamentosPix.get(0).path("payment_method").path("type").asText())) return;
+        } else if (!"BRL".equals(moeda)) return;
+        if (!api.collectorId().isBlank() && !api.collectorId().equals(order.path("user_id").asText())) return;
+        if (!api.sandbox() && order.path("live_mode").isBoolean() && !order.path("live_mode").asBoolean(false)) return;
+
+        BigDecimal valor;
+        try { valor = new BigDecimal(order.path("total_amount").asText()); }
+        catch (Exception e) { return; }
+        if (valor.compareTo(pedido.getTotal()) != 0) return;
+
+        String status = order.path("status").asText();
+        String detalhe = order.path("status_detail").asText();
+        // Terminal sem cobrança: devolver o estoque uma única vez pelo fluxo oficial
+        // de cancelamento, somente quando a order verificada é a do próprio pedido.
+        // Nunca reabrir pedidos cancelados nem reverter pagamentos confirmados.
+        if (("canceled".equals(status) || "failed".equals(status)) &&
+                pedido.getStatusPagamento() == StatusPagamento.AGUARDANDO_MP) {
+            if (pedido.getStatus() != PedidoStatus.CANCELADO) {
+                pedidosService.atualizarStatus(pedidoId, PedidoStatus.CANCELADO);
+            }
+            return;
+        }
+        // Contestações não são vendas integralmente quitadas; preservar o pedido
+        // para auditoria, mas impedir avanço da entrega baseado em PAGO.
+        if ("charged_back".equals(status)) {
+            if (pedido.getStatusPagamento() == StatusPagamento.PAGO) {
+                pedido.setStatusPagamento(StatusPagamento.REEMBOLSO_PENDENTE);
+            }
+            return;
+        }
+        if ("refunded".equals(status) && "refunded".equals(detalhe)) {
+            // Reembolso total confirmado no provedor, ainda que a notificação se repita.
+            if (pedido.getStatusPagamento() != StatusPagamento.CANCELADO) {
+                pedido.setStatusPagamento(StatusPagamento.CANCELADO);
+                avisar(pedido, TipoNotificacao.PAGAMENTO_ESTORNADO);
+            }
+            return;
+        }
+        if ("processed".equals(status) && "partially_refunded".equals(detalhe)) {
+            // Não tratar reembolso parcial como venda integral quitada.
+            pedido.setStatusPagamento(StatusPagamento.REEMBOLSO_PENDENTE);
+            return;
+        }
+        if (!"processed".equals(status) || !"accredited".equals(detalhe)) return;
+
+        BigDecimal recebido;
+        try { recebido = new BigDecimal(order.path("total_paid_amount").asText()); }
+        catch (Exception e) { return; }
+        if (recebido.compareTo(pedido.getTotal()) != 0) return;
+
+        String pagamentoId = "";
+        JsonNode pagamentos = order.path("transactions").path("payments");
+        if (pagamentos.isArray()) for (JsonNode pagamento : pagamentos) {
+            if ("processed".equals(pagamento.path("status").asText()) &&
+                    "accredited".equals(pagamento.path("status_detail").asText())) {
+                pagamentoId = pagamento.path("id").asText("");
+                break;
+            }
+        }
+        if (pagamentoId.isBlank() || pagamentoId.length() > 100) return;
+        if (pedido.getMpPagamentoId() != null && !pedido.getMpPagamentoId().equals(pagamentoId)) {
+            pedido.setStatusPagamento(StatusPagamento.REEMBOLSO_PENDENTE);
+            return;
+        }
+        pedido.setMpPagamentoId(pagamentoId);
+        if (pedido.getStatus() == PedidoStatus.CANCELADO) {
+            pedido.setStatusPagamento(StatusPagamento.REEMBOLSO_PENDENTE);
+            return;
+        }
+        if (pedido.getStatusPagamento() != StatusPagamento.PAGO &&
+                pedido.getStatusPagamento() != StatusPagamento.CANCELADO &&
+                pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE) {
+            pedido.setStatusPagamento(StatusPagamento.PAGO);
+            pedido.setPagamentoEm(LocalDateTime.now());
+            avisar(pedido, TipoNotificacao.PAGAMENTO_APROVADO);
+        }
+    }
+
+    /** Legado: consulta de transações anteriores à migração de Preferences para Orders. */
+    void aplicarPagamentoVerificado(JsonNode pagamento, String id) {
+        String referencia = pagamento.path("external_reference").asText();
+        if (!referencia.matches("CHAMA-MP-[0-9]{1,18}")) return;
+        Long pedidoId;
+        try { pedidoId = Long.valueOf(referencia.substring("CHAMA-MP-".length())); }
+        catch (Exception e) { return; }
+        Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElse(null);
+        if (pedido == null || pedido.getMpPreferenciaId() == null || pedido.getMpCheckoutUrl() == null)
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Pedido ainda não disponível para conciliação");
+        if (pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO || orderNova(pedido.getMpPreferenciaId())) return;
+        if (!id.equals(pagamento.path("id").asText()) || !"BRL".equals(pagamento.path("currency_id").asText())) return;
         if (!api.collectorId().isBlank() && !api.collectorId().equals(pagamento.path("collector_id").asText())) return;
         if (!api.sandbox() && !pagamento.path("live_mode").asBoolean(false)) return;
         BigDecimal valor;
-        try {valor=new BigDecimal(pagamento.path("transaction_amount").asText());}
-        catch(Exception e){return;}
-        if (valor.compareTo(pedido.getTotal())!=0) return; // parcial não equivale a pedido pago
-        String status=pagamento.path("status").asText();
-        if (status.equals("approved")) {
-            if (pedido.getMpPagamentoId()!=null && !pedido.getMpPagamentoId().equals(id)) {
-                pedido.setStatusPagamento(StatusPagamento.REEMBOLSO_PENDENTE); // possível cobrança duplicada
-                return;
-            }
-            pedido.setMpPagamentoId(id);
-            if (pedido.getStatus()==PedidoStatus.CANCELADO) {
+        try { valor = new BigDecimal(pagamento.path("transaction_amount").asText()); }
+        catch (Exception e) { return; }
+        if (valor.compareTo(pedido.getTotal()) != 0) return;
+        String status = pagamento.path("status").asText();
+        if ("approved".equals(status)) {
+            if (pedido.getMpPagamentoId() != null && !pedido.getMpPagamentoId().equals(id)) {
                 pedido.setStatusPagamento(StatusPagamento.REEMBOLSO_PENDENTE);
                 return;
             }
-            if (pedido.getStatusPagamento()!=StatusPagamento.PAGO) {
+            pedido.setMpPagamentoId(id);
+            if (pedido.getStatus() == PedidoStatus.CANCELADO) {
+                pedido.setStatusPagamento(StatusPagamento.REEMBOLSO_PENDENTE);
+                return;
+            }
+            if (pedido.getStatusPagamento() != StatusPagamento.PAGO &&
+                    pedido.getStatusPagamento() != StatusPagamento.CANCELADO &&
+                    pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE) {
                 pedido.setStatusPagamento(StatusPagamento.PAGO);
                 pedido.setPagamentoEm(LocalDateTime.now());
+                avisar(pedido, TipoNotificacao.PAGAMENTO_APROVADO);
             }
-        } else if (status.equals("refunded") || status.equals("charged_back")) {
-            if (id.equals(pedido.getMpPagamentoId()))
-                pedido.setStatusPagamento(StatusPagamento.CANCELADO);
+        } else if (("refunded".equals(status) || "charged_back".equals(status)) &&
+                id.equals(pedido.getMpPagamentoId())) {
+            pedido.setStatusPagamento(StatusPagamento.CANCELADO);
         }
-        // Estados pending, rejected ou cancelled de UMA tentativa não cancelam todo o pedido.
     }
 
-    /** Admin: reembolso TOTAL explícito, com idempotência por pedido. */
+    /**
+     * Antes de o ADMIN cancelar um pedido ainda não pago, encerra também a cobrança
+     * no provedor. Assim não devolvemos estoque deixando o checkout antigo pagável.
+     * Pedidos já pagos seguem o fluxo existente de cancelamento + reembolso.
+     */
+    @Transactional
+    public void prepararCancelamentoAdmin(Long pedidoId) {
+        Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        if ((pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+                pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) ||
+                pedido.getStatus() == PedidoStatus.CANCELADO ||
+                pedido.getStatusPagamento() == StatusPagamento.PAGO ||
+                pedido.getStatusPagamento() == StatusPagamento.REEMBOLSO_PENDENTE ||
+                pedido.getStatusPagamento() == StatusPagamento.CANCELADO) return;
+        if (pedido.getStatusPagamento() != StatusPagamento.AGUARDANDO_MP) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Estado de pagamento inválido");
+        }
+        String id = pedido.getMpPreferenciaId();
+        if (id == null) return; // Pedido sem cobrança remota.
+        if (!orderNova(id)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Pedido do checkout antigo: cancele a cobrança diretamente no provedor antes de prosseguir");
+        }
+        JsonNode order = api.consultarOrder(id);
+        if (!id.equals(order.path("id").asText()) ||
+                !("CHAMA-MP-" + pedidoId).equals(order.path("external_reference").asText())) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Order do Mercado Pago não corresponde ao pedido");
+        }
+        if (!"BRL".equals(order.path("currency").asText()) ||
+                (api.collectorId() != null && !api.collectorId().isBlank() &&
+                 !api.collectorId().equals(order.path("user_id").asText()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Moeda ou vendedor da cobrança não correspondem ao pedido");
+        }
+        try {
+            if (new BigDecimal(order.path("total_amount").asText()).compareTo(pedido.getTotal()) != 0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Valor da cobrança não corresponde ao pedido");
+        } catch (NumberFormatException ex) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY, "Valor inválido na cobrança remota");
+        }
+        String status = order.path("status").asText();
+        if ("canceled".equals(status) || "failed".equals(status)) return;
+        if (!"created".equals(status) && !"action_required".equals(status)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,
+                    "Pagamento pode estar em processamento. Consulte a order antes de cancelar");
+        }
+        JsonNode resposta = api.cancelarOrder(id, chaveIdempotente("cancelamento", pedidoId));
+        if (!id.equals(resposta.path("id").asText()) ||
+                !"canceled".equals(resposta.path("status").asText())) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                    "O Mercado Pago ainda não confirmou o cancelamento da cobrança");
+        }
+    }
+
+    /** Reembolso total apenas após cancelamento explícito por ADMIN. */
     @Transactional
     public Map<String,String> reembolsar(Long pedidoId) {
-        Pedido pedido=pedidos.findByIdForUpdate(pedidoId).orElseThrow(() ->
-                new ResponseStatusException(HttpStatus.NOT_FOUND,"Pedido não encontrado"));
-        if (pedido.getFormaPagamento()!=FormaPagamento.MERCADO_PAGO ||
-            pedido.getMpPagamentoId()==null || pedido.getStatusPagamento()!=StatusPagamento.REEMBOLSO_PENDENTE ||
-            pedido.getStatus()!=PedidoStatus.CANCELADO)
+        Pedido pedido = pedidos.findByIdForUpdate(pedidoId).orElseThrow(() ->
+                new ResponseStatusException(HttpStatus.NOT_FOUND, "Pedido não encontrado"));
+        if ((pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO &&
+             pedido.getFormaPagamento() != FormaPagamento.MERCADO_PAGO_PIX) ||
+            pedido.getMpPreferenciaId() == null ||
+            pedido.getStatusPagamento() != StatusPagamento.REEMBOLSO_PENDENTE ||
+            pedido.getStatus() != PedidoStatus.CANCELADO)
             throw new ResponseStatusException(HttpStatus.CONFLICT,
                     "Cancele o pedido pago primeiro; reembolso só para Mercado Pago");
-        JsonNode resultado=api.reembolsar(pedido.getMpPagamentoId(),"chama-reembolso-"+pedidoId);
-        String status=resultado.path("status").asText();
-        if (!"approved".equals(status) && !"refunded".equals(status) && !"processed".equals(status))
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Reembolso pendente de confirmação no Mercado Pago");
-        // Provedor confirmou o reembolso. Webhook posterior mantém idempotência.
-        pedido.setStatusPagamento(StatusPagamento.CANCELADO);
-        return Map.of("status","REEMBOLSADO");
+
+        JsonNode resultado;
+        if (orderNova(pedido.getMpPreferenciaId())) {
+            resultado = api.reembolsarOrder(pedido.getMpPreferenciaId(), chaveIdempotente("reembolso-order", pedidoId));
+            // A resposta deve confirmar reembolso TOTAL; processed ainda não comprova isso.
+            if (pedido.getMpPreferenciaId().equals(resultado.path("id").asText()) &&
+                    "refunded".equals(resultado.path("status").asText()) &&
+                    "refunded".equals(resultado.path("status_detail").asText())) {
+                pedido.setStatusPagamento(StatusPagamento.CANCELADO);
+                avisar(pedido, TipoNotificacao.PAGAMENTO_ESTORNADO);
+                return Map.of("status", "REEMBOLSADO");
+            }
+        } else {
+            if (pedido.getMpPagamentoId() == null)
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Pagamento antigo sem identificador");
+            resultado = api.reembolsarPagamentoLegado(pedido.getMpPagamentoId(), chaveIdempotente("reembolso-legado", pedidoId));
+            if ("approved".equals(resultado.path("status").asText()) ||
+                    "refunded".equals(resultado.path("status").asText())) {
+                pedido.setStatusPagamento(StatusPagamento.CANCELADO);
+                avisar(pedido, TipoNotificacao.PAGAMENTO_ESTORNADO);
+                return Map.of("status", "REEMBOLSADO");
+            }
+        }
+        // Manter pendente enquanto o provedor não confirmar: conciliar novamente após webhook.
+        return Map.of("status", "REEMBOLSO_PENDENTE");
     }
 }
