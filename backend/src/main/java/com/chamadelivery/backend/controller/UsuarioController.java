@@ -2,6 +2,7 @@ package com.chamadelivery.backend.controller;
 import com.chamadelivery.backend.dto.*;
 import com.chamadelivery.backend.service.UsuarioService;
 import com.chamadelivery.backend.service.FotoPerfilService;
+import com.chamadelivery.backend.service.RecuperacaoEmailService;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.*;
@@ -81,8 +82,13 @@ public class UsuarioController {
     }
     @PostMapping("/recuperacao/solicitar")
     public ResponseEntity<Void> solicitarRecuperacao(@RequestBody SolicitarRecuperacaoDTO dto) {
-        recuperacao.solicitar(dto == null ? null : dto.email());
-        return ResponseEntity.accepted().build();
+        try {
+            recuperacao.solicitar(dto == null ? null : dto.email());
+        } catch (RecuperacaoEmailService.FalhaEnvio ex) {
+            // O serviço transacional já reverteu o token. A resposta continua genérica
+            // para não revelar por status HTTP se a conta existe.
+        }
+        return ResponseEntity.accepted().cacheControl(CacheControl.noStore()).build();
     }
 
     @PostMapping("/recuperacao/redefinir")

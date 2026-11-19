@@ -505,6 +505,7 @@
     state.authMode = mode;
     $('loginTab').classList.toggle('active', mode === 'login');
     $('signupTab').classList.toggle('active', mode === 'signup');
+    $('authRecoverLink').hidden = mode !== 'login';
     $('nameGroup').hidden = mode !== 'signup';
     $('birthGroup').hidden = mode !== 'signup';
     $('birthInput').required = mode === 'signup';
