@@ -194,3 +194,5 @@ html[data-theme="light"] .combo-products{color:#80500d}
   .header-actions .nav-icon,.header-actions .cart-icon { font-size:20px; }
   .header-search { order:3; flex:1 0 100%; max-width:none; margin:0; }
 }
+.auth-recover-link{display:block;width:fit-content;margin:8px 0 14px;color:#ffb323;text-decoration:underline;text-underline-offset:3px;font-size:14px;font-weight:600}
+[data-theme="light"] .auth-recover-link{color:#8a4200}

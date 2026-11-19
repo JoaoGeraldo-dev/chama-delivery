@@ -11,7 +11,7 @@
 | Cliente | Catálogo e busca, carrinho, login/cadastro, endereços, frete por zona, checkout, histórico de pedidos e notificações |
 | Administração | Produtos e categorias, estoque, pedidos, entregadores, zonas de entrega, contas administrativas e painel financeiro |
 | Entregador | Visualização das entregas atribuídas e confirmação de entrega |
-| Segurança | Autenticação com JWT, permissões por papel (CLIENTE, ADMIN, ENTREGADOR) e validações no servidor |
+| Segurança | Autenticação com JWT, permissões por papel (CLIENTE, ADMIN, ENTREGADOR), recuperação de senha por e-mail e validações no servidor |
 | Pagamentos | Dinheiro e cartão na entrega; integração Mercado Pago Orders/Checkout Pro e Pix de homologação com confirmação por API e webhook assinado |
 
 **Importante:** a presença da integração de pagamento no código não significa aprovação para uso comercial. Recursos do Mercado Pago dependem de flags e credenciais de teste; o Pix pela API Orders está explicitamente restrito à homologação nesta versão.
@@ -22,7 +22,7 @@
 - **MySQL 8** (local e opção de hospedagem no Aiven)
 - **HTML5, CSS3 e JavaScript** sem framework no frontend
 - **JWT**, BCrypt, APIs REST, transações, validações e controle de estoque
-- Integração com **Mercado Pago** e configuração de deploy com **Docker/Render**
+- Integrações com **Mercado Pago** e **Resend** (recuperação de senha e notificações por e-mail); configuração de deploy com **Docker/Render**
 - **GitHub Actions** com banco MySQL descartável para testes de integração
 
 ## Arquitetura
@@ -42,7 +42,7 @@ flowchart LR
 **Pré-requisitos:** JDK 21, MySQL 8, acesso às dependências Maven e terminal.
 
 1. Crie uma base MySQL **local e descartável**, separada de qualquer base de produção.
-2. Copie `backend/src/main/resources/application.properties.example` para `backend/src/main/resources/application.properties`.
+2. Preserve o `backend/src/main/resources/application.properties` versionado; use o configurador local ou o arquivo privado `backend/.chama-local-secrets.properties` para os valores locais. Não substitua o arquivo de configuração versionado por credenciais.
 3. Configure **localmente**, sem commitar credenciais, as variáveis `DB_URL`, `DB_USER`, `DB_PASSWORD` e `JWT_SECRET` (conforme os arquivos de configuração e o guia de teste local).
 4. Na pasta `backend`, execute os comandos:
 
@@ -62,12 +62,21 @@ flowchart LR
 
 **Nunca aponte** os testes com `create-drop` para o banco Aiven utilizado por uma loja real. Para o fluxo local detalhado, consulte [COMECE_AQUI_TESTE_LOCAL_CORRIGIDO.md](COMECE_AQUI_TESTE_LOCAL_CORRIGIDO.md).
 
+## Recuperação de senha e e-mails
+
+A recuperação de senha atende clientes, administradores e entregadores. O token tem validade de 20 minutos, uso único, hash SHA-256 no banco e invalidação das sessões anteriores após a redefinição. O envio de e-mails usa Resend, com HTTPS obrigatório em produção. Para testes no mesmo computador, há uma opção explícita de HTTP somente em loopback.
+
+Veja [ATUALIZACAO_RECUPERACAO_EMAIL.md](ATUALIZACAO_RECUPERACAO_EMAIL.md) para instalar e testar sem alterar credenciais existentes. Os e-mails ainda precisam ser homologados; sem domínio verificado, o remetente de teste Resend só pode enviar ao endereço da própria conta.
+
 ## Testes e validação
 
 - O ZIP recebido em **18/11/2026** contém relatórios JUnit de **118 casos registrados: 117 aprovados, nenhum erro/falha e 1 ignorado**, em 26 arquivos XML. Este é um resultado **histórico incluído no ZIP**, não uma execução recente.
 - Em **18/11/2026**, a sintaxe dos **8 arquivos JavaScript** foi verificada com `node --check`: **todos aprovados**.
 - A compilação Maven **não pôde ser repetida no ambiente de análise** porque o Maven Wrapper não conseguiu baixar a distribuição; o CI deve confirmar `BUILD SUCCESS` na branch atual.
 - Pagamentos, reembolsos e notificações **reais** ainda exigem homologação ponta a ponta com ambiente HTTPS, banco de testes e credenciais de teste.
+
+- Em **19/11/2026**, os 8 scripts JavaScript também passaram em `node --check` após a atualização de recuperação. Foram acrescentados testes Java de recuperação, ainda não executados: o download da distribuição Maven falhou no ambiente de análise.
+- Segundo os resultados apresentados pelo desenvolvedor na conversa de 18/11, a `main` passou na validação #17 e o fluxo de PIX, estorno e webhook simulado foi exercitado localmente. Essa evidência refere-se à versão anterior à presente alteração, não a uma nova execução do CI.
 
 O workflow [.github/workflows/validacao-chama-delivery.yml](.github/workflows/validacao-chama-delivery.yml) executa testes com Java 21, MySQL 8.4 descartável, checagem JS e empacotamento.
 

@@ -68,6 +68,7 @@ public class NotificacaoEmailJob {
                         .build();
                 HttpResponse<Void> resposta = http.send(request, HttpResponse.BodyHandlers.discarding());
                 enviado = resposta.statusCode() >= 200 && resposta.statusCode() < 300;
+                if (!enviado) log.warn("Resend recusou notificacao #{} (HTTP {})", id, resposta.statusCode());
             } catch (Exception ex) {
                 // Nunca registrar token, destinatário, mensagem nem resposta HTTP com dados pessoais.
                 log.warn("Não foi possível enviar e-mail de notificação #{} (tentativa limitada)", id);
