@@ -50,3 +50,51 @@ html[data-theme="light"] .payment-paid .payment-title {color:#12623a;border-colo
  .payment-panel {padding:13px}
  .payment-total strong:last-child,.charge-amount strong {font-size:20px}
 }
+
+/* Chama Delivery - ajuste visual: alinhar rotas e confirmacao na tela do motoboy.
+   Mantem o clique, verificacoes e envio da entrega existentes. */
+.delivery .map-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  max-width: 100%;
+  margin: 16px 10px 0 0;
+  vertical-align: middle;
+}
+.delivery .map-links a,
+.delivery button[data-delivered] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  line-height: 1.25;
+  text-align: center;
+  white-space: nowrap;
+}
+.delivery button[data-delivered] {
+  margin-top: 16px;
+  vertical-align: middle;
+}
+.delivery .map-links a:focus-visible,
+.delivery button[data-delivered]:focus-visible {
+  outline: 2px solid #ffd56a;
+  outline-offset: 3px;
+}
+@media (max-width: 650px) {
+  .delivery .map-links {
+    display: flex;
+    margin-right: 0;
+  }
+  .delivery .map-links a {
+    flex: 1 1 145px;
+  }
+  .delivery button[data-delivered] {
+    display: flex;
+    width: 100%;
+    margin-top: 10px;
+  }
+}

@@ -196,3 +196,9 @@ html[data-theme="light"] .combo-products{color:#80500d}
 }
 .auth-recover-link{display:block;width:fit-content;margin:8px 0 14px;color:#ffb323;text-decoration:underline;text-underline-offset:3px;font-size:14px;font-weight:600}
 [data-theme="light"] .auth-recover-link{color:#8a4200}
+
+/* Chama Delivery - ajuste visual: ocultar Pix Sandbox legado na tela do cliente.
+   O comportamento do backend e do PIX Mercado Pago permanece inalterado. */
+#pixOption {
+  display: none !important;
+}
